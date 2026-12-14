@@ -151,6 +151,13 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
   <details open><summary>Light</summary><div id="p-light"></div></details>
   <details open><summary>Color</summary><div id="p-color"></div></details>
   <details open><summary>Presence &amp; effects</summary><div id="p-fx"></div></details>
+  <details><summary>Night &amp; low light</summary>
+    <div id="p-night"></div>
+    <h4>One-click night looks</h4><div class="btns" id="nlooks"></div>
+    <h4>Night stack</h4>
+    <div class="btns"><button id="stk" class="pri">Stack for less noise</button><button id="stt">Stack light trails</button></div>
+    <p class="note">Open 2–12 shots of the same scene (a tripod or a steady burst). Less noise averages them, like a phone’s night mode; light trails keeps the brightest light from each frame for car trails, star trails or fireworks. Shots are lined up automatically; the result is added as a new photo.</p>
+  </details>
   <details><summary>Lens &amp; perspective</summary><div id="p-lens"></div><p class="note">Distortion straightens bulging or pinched lines; perspective fixes leaning buildings. Chromatic aberration removes colored fringes on edges.</p></details>
   <details><summary>Sky</summary><div id="p-sky"></div><p class="note">Targets blue or bright areas in the upper part of the photo. With a selected subject, the subject is protected.</p></details>
   <details><summary>Gradient, tilt-shift &amp; frame</summary><div id="p-tool"></div><div class="btns" id="bdm"><button data-d="white">White border</button><button data-d="black">Black border</button></div></details>
@@ -236,7 +243,7 @@ const Z8=()=>[0,0,0,0,0,0,0,0];
 const DEF={exposure:0,contrast:0,highlights:0,shadows:0,whites:0,blacks:0,temp:0,tint:0,vibrance:0,saturation:0,
  texture:0,clarity:0,dehaze:0,vignette:0,grain:0,fade:0,sharpen:0,nr:0,hh:Z8(),hs:Z8(),hl:Z8(),
  gsH:220,gsS:0,ghH:40,ghS:0,gBal:0,curve:{rgb:[[0,0],[1,1]],r:[[0,0],[1,1]],g:[[0,0],[1,1]],b:[[0,0],[1,1]]},
- skin:0,skinB:0,spots:[],sEv:0,sCl:0,sSa:0,sTp:0,bEv:0,bSa:0,bTp:0,bBl:0,bg:'keep',ds:0,pv:0,ph:0,ca:0,glow:0,lk:0,tsA:0,tsP:50,grE:0,skE:0,skS:0,skT:0,bd:0,bdc:'white',
+ skin:0,skinB:0,spots:[],sEv:0,sCl:0,sSa:0,sTp:0,bEv:0,bSa:0,bTp:0,bBl:0,bg:'keep',ds:0,pv:0,ph:0,ca:0,glow:0,lk:0,tsA:0,tsP:50,grE:0,skE:0,skS:0,skT:0,bd:0,bdc:'white',cnr:0,bloom:0,stars:0,
  rot:0,fh:false,fv:false,straight:0,aspect:'orig',zoom:100,ox:0,oy:0};
 const GEO=['rot','fh','fv','straight','aspect','zoom','ox','oy'];
 /* per-photo work that presets never touch */
@@ -251,6 +258,7 @@ const SL={
  fx:[['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze'],['vignette','Vignette'],['grain','Grain',0,100],['fade','Fade (matte)',0,100],['glow','Glow (Orton)',0,100],['lk','Light leak',0,100]],
  lens:[['ds','Distortion'],['ca','Chromatic aberration'],['pv','Vertical perspective'],['ph','Horizontal perspective']],
  sky:[['skE','Sky exposure',-2,2,.01],['skS','Sky saturation'],['skT','Sky warmth',-100,100,1,WARM]],
+ night:[['cnr','Color noise reduction',0,100],['bloom','Light bloom',0,100],['stars','Star boost',0,100]],
  tool:[['grE','Graduated filter (top)',-2,2,.01],['tsA','Tilt-shift blur',0,100],['tsP','Tilt-shift focus line',0,100],['bd','Border',0,15,.5]],
  det:[['sharpen','Sharpening',0,150],['nr','Noise reduction',0,100]],
  ret:[['skin','Skin smoothing',0,100],['skinB','Skin brightness']],
@@ -259,7 +267,7 @@ const SL={
  grade:[['gsH','Shadows hue',0,360,1,HUE],['gsS','Shadows amount',0,100],['ghH','Highlights hue',0,360,1,HUE],['ghS','Highlights amount',0,100],['gBal','Balance']],
  crop:[['straight','Straighten',-45,45,.1],['zoom','Crop zoom',100,300,1],['ox','Crop position X'],['oy','Crop position Y']]
 };
-const POS=['grain','fade','sharpen','nr','gsS','ghS','skin','bBl','glow','lk','tsA','tsP','bd'];
+const POS=['grain','fade','sharpen','nr','gsS','ghS','skin','bBl','glow','lk','tsA','tsP','bd','cnr','bloom','stars'];
 const fmt=(k,v)=>/^(exposure|sEv|bEv|skE|grE)$/.test(k)?(v>0?'+':'')+v.toFixed(2):k==='bd'?v+'%':k==='straight'?v.toFixed(1)+'°':/H$/.test(k)?v+'°':k==='zoom'?v+'%':(v>0&&!POS.includes(k)?'+':'')+v;
 const row=(id,label,min=-100,max=100,step=1,tr)=>`<div class="row"><label for="${id}" data-r="${id}">${label}</label><output id="o-${id}"></output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}"${tr?` style="--tr:${tr}"`:''}></div>`;
 for(const p in SL)$('p-'+p).innerHTML=SL[p].map(([k,l,a,b,s,t])=>row('s-'+k,l,a,b,s,t)).join('');
@@ -303,7 +311,7 @@ precision highp float;
 in vec2 v;out vec4 o;
 uniform sampler2D T,C,M;
 uniform vec2 S,O,OF,FL,GS,GH;
-uniform float TH,BEF,ev,ct,hi,sh,wh,bl,tp,tn,vb,sa,tx,cl,dh,vg,gr,sp,fd,GB,HM,SHM,sk,skb,nr,sEv,sCl,sSa,sTp,bEv,bSa,bTp,bBl,LS,ds,pv,ph,ca,gw,tsA,tsP,grE,skE,skS,skT,lk,bd,FIT;
+uniform float TH,BEF,ev,ct,hi,sh,wh,bl,tp,tn,vb,sa,tx,cl,dh,vg,gr,sp,fd,GB,HM,SHM,sk,skb,nr,sEv,sCl,sSa,sTp,bEv,bSa,bTp,bBl,LS,ds,pv,ph,ca,gw,tsA,tsP,grE,skE,skS,skT,lk,bd,FIT,cn,bm,stb;
 uniform int K,BG;
 uniform vec3 VW,BC;
 uniform vec4 LV;
@@ -332,6 +340,7 @@ void main(){
  if(nr>0.){vec3 nb=textureLod(T,uv,LV.x+1.3).rgb;
   c0=mix(c0,vec3(lu(c0))+(nb-vec3(lu(nb))),min(1.,nr*.9));
   float ed=1.-smoothstep(.02,.1,abs(lu(c0)-lu(nb)));c0=mix(c0,c0-lu(c0)+lu(nb),nr*ed*.8);}
+ if(cn>0.){vec3 cb=textureLod(T,uv,LV.x+2.5).rgb;c0=mix(c0,vec3(lu(c0))+(cb-vec3(lu(cb))),min(1.,cn));}
  vec3 hs0=toHsl(clamp(c0,0.,1.));
  float skd=abs(mod(hs0.x*360.-25.+180.,360.)-180.);
  float skin=(1.-smoothstep(15.,40.,skd))*smoothstep(.08,.18,hs0.y)*(1.-smoothstep(.72,.9,hs0.y))*smoothstep(.12,.28,hs0.z)*(1.-smoothstep(.9,.98,hs0.z));
@@ -348,6 +357,8 @@ void main(){
  vec3 big=textureLod(T,uv,LV.w).rgb;
  float md=1.-pow(abs(2.*L0-1.),2.);
  vec3 c=c0+(dS*sp*1.6+dT*tx*1.2+dC*(cl+lm*sCl*m)*1.4*md)*(1.-bw)*(1.-sk*skin*.8);
+ c+=vec3(max(dS,0.)*stb*3.5*(1.-smoothstep(.15,.45,lu(n1))));
+ if(bm>0.){vec3 hb=(textureLod(T,uv,LV.z+1.5).rgb+textureLod(T,uv,LV.z+3.).rgb)*.5,br=max(hb-.5,0.)*2.4;c=1.-(1.-clamp(c,0.,1.))*(1.-br*bm);}
  if(gw>0.){vec3 gb=textureLod(T,uv,LV.z+1.).rgb;gb*=gb*1.3;c=1.-(1.-clamp(c,0.,1.))*(1.-gb*gw*.6);}
  vec3 hq=toHsl(clamp(c0,0.,1.));float skw=(1.-smoothstep(20.,45.,abs(hq.x*360.-215.)))*smoothstep(.1,.25,hq.y)*smoothstep(.25,.5,hq.z);
  skw=max(skw,smoothstep(.72,.92,hq.z)*.8)*(1.-smoothstep(.3,.75,u.y));skw*=HM>.5?1.-m:1.;
@@ -396,7 +407,7 @@ if(!gl){msg('Your browser does not support WebGL2, which this editor needs. Try 
 else{
  P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,VS));gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(P);
  if(!gl.getProgramParameter(P,gl.LINK_STATUS))msg('Shader error: '+gl.getProgramInfoLog(P));
- 'T C M S O OF FL GS GH TH BEF ev ct hi sh wh bl tp tn vb sa tx cl dh vg gr sp fd GB HM SHM sk skb nr sEv sCl sSa sTp bEv bSa bTp bBl LS ds pv ph ca gw tsA tsP grE skE skS skT lk bd FIT BC K BG VW LV HH HS HL'.split(' ').forEach(n=>U[n]=gl.getUniformLocation(P,n));
+ 'T C M S O OF FL GS GH TH BEF ev ct hi sh wh bl tp tn vb sa tx cl dh vg gr sp fd GB HM SHM sk skb nr sEv sCl sSa sTp bEv bSa bTp bBl LS ds pv ph ca gw tsA tsP grE skE skS skT lk bd FIT BC cn bm stb K BG VW LV HH HS HL'.split(' ').forEach(n=>U[n]=gl.getUniformLocation(P,n));
  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
  const a=gl.getAttribLocation(P,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
  TX=gl.createTexture();CT=gl.createTexture();MT=gl.createTexture();tp(CT);tp(MT);
@@ -444,7 +455,7 @@ function draw(st,w,h,view,bef){
  f('nr',st.nr/100);f('sk',st.skin/100);f('skb',st.skinB/100);f('HM',hasMask?1:0);f('SHM',showMask?1:0);
  f('sEv',st.sEv);f('sCl',st.sCl/100);f('sSa',st.sSa/100);f('sTp',st.sTp/100);f('bEv',st.bEv);f('bSa',st.bSa/100);f('bTp',st.bTp/100);f('bBl',st.bBl/100);
  f('ds',st.ds/100);f('pv',st.pv/100);f('ph',st.ph/100);f('ca',st.ca/100);f('gw',st.glow/100);f('tsA',st.tsA/100);f('tsP',st.tsP/100);f('grE',st.grE);
- f('skE',st.skE);f('skS',st.skS/100);f('skT',st.skT/100);f('lk',st.lk/100);f('bd',st.bd/100);f('FIT',fitOf(st));gl.uniform3f(U.BC,...(st.bdc==='black'?[.06,.06,.06]:[1,1,1]));
+ f('skE',st.skE);f('skS',st.skS/100);f('skT',st.skT/100);f('lk',st.lk/100);f('bd',st.bd/100);f('FIT',fitOf(st));f('cn',st.cnr/100);f('bm',st.bloom/100);f('stb',st.stars/100);gl.uniform3f(U.BC,...(st.bdc==='black'?[.06,.06,.06]:[1,1,1]));
  gl.uniform1i(U.BG,hasMask?{keep:0,white:1,black:2,clear:3}[st.bg]||0:0);
  gl.uniform2f(U.GS,st.gsH/360,st.gsS/100);gl.uniform2f(U.GH,st.ghH/360,st.ghS/100);
  gl.uniform1fv(U.HH,st.hh.map(x=>x/100));gl.uniform1fv(U.HS,st.hs.map(x=>x/100));gl.uniform1fv(U.HL,st.hl.map(x=>x/100));
@@ -699,12 +710,23 @@ const PRE={
   ['Street muted',{saturation:-35,contrast:20,clarity:15,fade:10,gsH:200,gsS:15}],
   ['Rainy day',{temp:-15,saturation:-25,contrast:10,clarity:10,gsH:205,gsS:25,fade:10}]],
  'Night':[
-  ['Night city',{temp:-20,contrast:20,highlights:-30,clarity:15,dehaze:15,vibrance:25,gsH:220,gsS:30,ghH:30,ghS:30,nr:25}],
-  ['Neon',{contrast:25,vibrance:40,saturation:15,hh:[0,0,0,0,0,10,10,-10],hs:[20,0,0,0,30,30,30,30],blacks:-15,nr:25}],
-  ['Blue hour',{temp:-25,tint:8,vibrance:20,highlights:-20,gsH:230,gsS:30}],
-  ['Starry sky',{temp:-20,contrast:20,clarity:25,dehaze:20,blacks:-15,nr:40}],
-  ['Low light rescue',{exposure:.6,shadows:40,highlights:-20,nr:65,sharpen:20}],
-  ['Night gold',{temp:15,contrast:25,highlights:-35,ghH:40,ghS:35,gsH:220,gsS:25,nr:25}]],
+  ['Low-light rescue',{exposure:.7,shadows:45,highlights:-30,blacks:-5,nr:60,cnr:65,sharpen:25}],
+  ['Clean night city',{contrast:20,highlights:-40,clarity:15,vibrance:20,temp:-10,blacks:-10,nr:45,cnr:70,bloom:20}],
+  ['Night city',{temp:-20,contrast:20,highlights:-30,clarity:15,dehaze:15,vibrance:25,gsH:220,gsS:30,ghH:30,ghS:30,nr:25,cnr:50}],
+  ['Fix orange streetlights',{temp:-30,tint:5,hh:[0,-8,-10,0,0,0,0,0],hs:[0,-35,-30,0,0,0,0,0],cnr:40}],
+  ['Neon nights',{contrast:25,vibrance:40,saturation:15,hh:[0,0,0,0,0,10,10,-10],hs:[20,0,0,0,30,30,30,30],blacks:-15,nr:25,cnr:50,bloom:35}],
+  ['Blue hour',{temp:-25,tint:8,vibrance:20,highlights:-20,gsH:230,gsS:30,cnr:40}],
+  ['Milky Way',{stars:60,clarity:25,dehaze:30,contrast:20,temp:-18,blacks:-15,highlights:-20,vibrance:20,nr:40,cnr:65}],
+  ['Starry sky',{stars:45,temp:-20,contrast:20,clarity:20,dehaze:20,blacks:-15,nr:40,cnr:55}],
+  ['Remove light pollution',{dehaze:35,temp:-15,tint:6,blacks:-12,contrast:15,cnr:40}],
+  ['Moonlight',{temp:-25,exposure:-.2,contrast:15,stars:35,saturation:-15,cnr:50}],
+  ['Concert & stage',{highlights:-50,blacks:-15,vibrance:25,clarity:10,nr:35,cnr:60,bloom:25}],
+  ['Candlelight',{temp:18,exposure:.3,ghH:35,ghS:25,vignette:-20,nr:40,cnr:55,bloom:15}],
+  ['Fireworks',{blacks:-30,contrast:25,vibrance:35,highlights:-20,bloom:20,cnr:40}],
+  ['Light trails',{blacks:-25,contrast:30,vibrance:30,bloom:30,cnr:40}],
+  ['Night portrait',{exposure:.35,shadows:35,skin:30,nr:45,cnr:60,bBl:50,bloom:25}],
+  ['Night gold',{temp:15,contrast:25,highlights:-35,ghH:40,ghS:35,gsH:220,gsS:25,nr:25,cnr:50,bloom:15}],
+  ['Day for night',{exposure:-1.2,temp:-45,saturation:-40,contrast:20,highlights:-40,blacks:-10}]],
  'Food':[
   ['Fresh & bright',{exposure:.2,contrast:10,vibrance:30,texture:15,sharpen:40,whites:10}],
   ['Warm café',{temp:20,fade:10,contrast:10,vibrance:15,vignette:-15,ghH:40,ghS:20}],
@@ -1045,6 +1067,54 @@ $('pro').innerHTML=PRO.map(([g,it],gi)=>`<h4>${g}</h4><div class="btns">${it.map
 $('pro').onclick=e=>{const b=e.target.closest('button');if(!b||busy||!stats)return;const[gi,ii]=b.dataset.p.split('-').map(Number),x=PRO[gi][1][ii][1],v=typeof x==='function'?x():clone(x);
  if('aspect'in v)vz=1;look(v);if(!hasMask&&NEEDS.some(k=>v[k]&&v[k]!=='keep'))runSeg()};
 $('bdm').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.bdc=b.dataset.d;if(!S.bd)S.bd=4;commit();syncUI();req()};
+
+/* ---------- night looks + night stacking ---------- */
+$('nlooks').innerHTML=PRE['Night'].map(([n],i)=>`<button data-n="${i}">${esc(n)}</button>`).join('');
+$('nlooks').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;const p={n:'',s:PRE['Night'][+b.dataset.n][1]};S=withP(p);commit();syncUI();req();roll();
+ if(!hasMask&&Object.keys(p.s).some(k=>NEEDS.includes(k)&&p.s[k]&&p.s[k]!=='keep'))runSeg()};
+function lumOf(bm,w,h,dx=0,dy=0,sx=0,sy=0,sw,sh,k=1){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
+ if(sw)x.drawImage(bm,sx,sy,sw,sh,0,0,w,h);else x.drawImage(bm,0,0,w,h);const d=x.getImageData(0,0,w,h).data,L=new Float32Array(w*h);
+ for(let i=0,j=0;i<d.length;i+=4,j++)L[j]=.3*d[i]+.59*d[i+1]+.11*d[i+2];return L}
+function bestShift(A,B,w,h,R,cx,cy,step){let best=[cx,cy],bs=1e30;const m=Math.ceil(R+Math.max(Math.abs(cx),Math.abs(cy)))+1;
+ for(let oy=cy-R;oy<=cy+R;oy++)for(let ox=cx-R;ox<=cx+R;ox++){let s=0,n=0;
+  for(let y=m;y<h-m;y+=step)for(let x=m;x<w-m;x+=step){s+=Math.abs(A[y*w+x]-B[(y+oy)*w+x+ox]);n++}
+  s/=n;if(s<bs){bs=s;best=[ox,oy]}}return best}
+async function nightStack(mode){if(busy)return;const list=photos.filter(p=>!p.bad);
+ if(list.length<2){flash('Open 2 or more shots of the same scene first (Open photos).');return}
+ cancel=false;saveCur();const use=list.slice(0,12);
+ try{
+  setBusy('Night stack: loading shots…',0);const bms=[];
+  for(const p of use){if(cancel)throw'cancel';bms.push(p.up||await decode(p.f));setBusy(`Night stack: loading shots… ${bms.length} of ${use.length}`,bms.length/use.length*.2)}
+  const W=bms[0].width,Hh=bms[0].height,ok=bms.filter(b=>Math.abs(b.width/b.height-W/Hh)<.01);
+  if(ok.length<2)throw new Error('The shots need the same size and orientation.');
+  const mx=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),16384),k=Math.min(1,Math.sqrt(MAXA/(W*Hh)),mx/Math.max(W,Hh)),w=Math.round(W*k),h=Math.round(Hh*k);
+  /* line the shots up: coarse search on a small copy, refined on a larger one */
+  setBusy('Night stack: lining up shots…',.25);await tick();
+  const s1=Math.min(1,320/Math.max(w,h)),w1=Math.round(w*s1),h1=Math.round(h*s1),s2=Math.min(1,1280/Math.max(w,h)),w2=Math.round(w*s2),h2=Math.round(h*s2);
+  const A1=lumOf(ok[0],w1,h1),A2=lumOf(ok[0],w2,h2),off=[[0,0]];
+  for(let i=1;i<ok.length;i++){if(cancel)throw'cancel';
+   const c=bestShift(A1,lumOf(ok[i],w1,h1),w1,h1,Math.round(w1*.05),0,0,2),r=s2/s1;
+   const f=bestShift(A2,lumOf(ok[i],w2,h2),w2,h2,Math.ceil(r)+1,Math.round(c[0]*r),Math.round(c[1]*r),3);
+   off.push([f[0]/s2,f[1]/s2]);setBusy('Night stack: lining up shots…',.25+.15*i/ok.length);await tick()}
+  /* combine in horizontal bands to keep memory low */
+  const out=document.createElement('canvas');out.width=w;out.height=h;const ox=out.getContext('2d');
+  const tmp=document.createElement('canvas'),BH=256;tmp.width=w;tmp.height=BH;const tx=tmp.getContext('2d',{willReadFrequently:true});
+  for(let y0=0;y0<h;y0+=BH){if(cancel)throw'cancel';const bh=Math.min(BH,h-y0),acc=new Float32Array(w*bh*3),cnt=new Uint8Array(w*bh);
+   for(let i=0;i<ok.length;i++){tx.clearRect(0,0,w,BH);tx.drawImage(ok[i],off[i][0]*-1,-y0-off[i][1],w,h);const d=tx.getImageData(0,0,w,bh).data;
+    for(let j=0,q=0;j<d.length;j+=4,q++){if(d[j+3]<250)continue;const a=q*3;
+     if(mode==='max'){if(cnt[q]===0||d[j]+d[j+1]+d[j+2]>acc[a]+acc[a+1]+acc[a+2]){acc[a]=d[j];acc[a+1]=d[j+1];acc[a+2]=d[j+2]}cnt[q]=1}
+     else{acc[a]+=d[j];acc[a+1]+=d[j+1];acc[a+2]+=d[j+2];cnt[q]++}}}
+   const id=new ImageData(w,bh),o=id.data;
+   for(let q=0;q<w*bh;q++){const n=cnt[q]||1,a=q*3;o[q*4]=acc[a]/n;o[q*4+1]=acc[a+1]/n;o[q*4+2]=acc[a+2]/n;o[q*4+3]=255}
+   ox.putImageData(id,0,y0);setBusy(`Night stack: combining ${ok.length} shots… ${Math.round((y0+bh)/h*100)}%`,.4+.6*(y0+bh)/h);await tick()}
+  bms.forEach(b=>b.close&&b.close());
+  const blob=await new Promise(r=>out.toBlob(r,'image/jpeg',.97)),nm=mode==='max'?'Light trails stack':'Night stack';
+  setBusy('');
+  await addFiles([new File([blob],nm+'.jpg',{type:'image/jpeg'})]);
+  if(mode!=='max'){Object.assign(S,{nr:Math.max(S.nr,15),sharpen:Math.max(S.sharpen,30)});commit();syncUI();req()}
+  flash(`${nm} made from ${ok.length} shots${ok.length<use.length?` (${use.length-ok.length} skipped: different size)`:''}.`)
+ }catch(e){setBusy('');if(e!=='cancel')flash('Night stack could not finish: '+(e&&e.message||e))}}
+$('stk').onclick=()=>nightStack('avg');$('stt').onclick=()=>nightStack('max');
 
 /* ---------- start ---------- */
 syncUI();
