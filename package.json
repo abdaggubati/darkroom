@@ -1,7 +1,7 @@
 {
   "name": "darkroom",
   "productName": "Darkroom",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Pro photo editor with one-click edits, retouching, AI subject selection and upscaling",
   "author": "Darkroom",
   "license": "UNLICENSED",
@@ -18,10 +18,24 @@
   "build": {
     "appId": "app.darkroom.editor",
     "productName": "Darkroom",
-    "files": ["main.js", "build/icon.png", "web/**/*"],
-    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "main.js",
+      "build/icon.png",
+      "web/**/*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "artifactName": "Darkroom-Setup-${version}.exe"
     },
@@ -32,6 +46,16 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Darkroom"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "abdaggubati",
+        "repo": "darkroom"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
