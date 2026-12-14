@@ -48,7 +48,11 @@ button.on{border-color:var(--ac);color:var(--ac)}
 #gl.chk{background:repeating-conic-gradient(#3a3a3a 0 25%,#262626 0 50%) 0 0/20px 20px}
 .tag{position:absolute;font-size:13px;background:#000a;border-radius:6px;padding:3px 8px;color:#ddd;pointer-events:none}
 #hint{left:12px;bottom:12px}
-#zb{right:12px;bottom:12px;pointer-events:auto;min-height:32px;background:#000a;border-color:#0000;font-size:13px}
+#zc{right:12px;bottom:10px;pointer-events:auto;display:flex;align-items:center;gap:6px;padding:4px 6px;background:#000c}
+#zc button{min-height:32px;min-width:34px;padding:0 8px;font-size:13px;background:#2a2c30}
+#zc input{width:150px;height:28px}
+#zb{min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){#zc input{width:90px}#hint{display:none}}
 #drop{inset:10px;border:2px dashed var(--ac);display:none;place-items:center;font-size:18px;background:#0d1a29cc}
 #stage.dg #drop{display:grid}
 #bef{left:12px;top:12px;display:none;background:var(--ac);color:#04172b;font-weight:600}
@@ -63,7 +67,7 @@ button.on{border-color:var(--ac);color:var(--ac)}
 <section id="stage">
   <canvas id="gl" aria-label="Photo preview"></canvas>
   <div class="tag" id="hint">Sample image (generated) — open or drop your own photos</div>
-  <button class="tag" id="zb" title="Toggle 100% zoom">Fit</button>
+  <div class="tag" id="zc"><button id="zf" title="Fit the whole photo">Fit</button><button id="zm" aria-label="Zoom out">−</button><input type="range" id="zr" min="5" max="400" step="1" value="5" aria-label="Zoom"><button id="zp" aria-label="Zoom in">+</button><output id="zb">Fit</output><button id="z1" title="Actual pixels">100%</button></div>
   <div class="tag" id="bef">Before</div>
   <div class="tag" id="drop">Drop photo to open</div>
   <div class="tag" id="msg"></div>
@@ -155,7 +159,7 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
     <h4>Blemish remover</h4>
     <div class="btns"><button id="heal">Spot heal: off</button><button id="hclr">Clear spots</button></div>
     <div class="row"><label for="brush-s">Brush size</label><output id="o-brush">1.2%</output><input type="range" id="brush-s" min="0.3" max="8" step="0.1" value="1.2"></div>
-    <p class="note" id="hnote">Turn on Spot heal, then click each blemish. Zoom in (the Fit button) for precision. Undo removes the last spot.</p>
+    <p class="note" id="hnote">Turn on Spot heal, then click each blemish. Zoom in with the zoom slider for precision. Undo removes the last spot.</p>
   </details>
   <details><summary>Subject &amp; background <small>AI</small></summary>
     <div class="btns"><button id="segb" class="pri">Select subject</button><button id="shm">Show mask</button><button id="segx">Clear</button></div>
@@ -176,7 +180,7 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
     <div id="p-hsl"></div>
   </details>
   <details><summary>Color grading</summary><div id="p-grade"></div></details>
-  <details><summary>Detail</summary><div id="p-det"></div><p class="note">Zoom to 100% (the Fit button) to judge sharpening and noise.</p></details>
+  <details><summary>Detail</summary><div id="p-det"></div><p class="note">Zoom to 100% with the zoom slider to judge sharpening and noise.</p></details>
   <details><summary>Upscale resolution <small>AI</small></summary>
     <div class="btns"><button id="up2" class="pri">Upscale 2×</button><button id="up4">Upscale 4×</button><button id="upx" disabled>Undo upscale</button></div>
     <p class="note" id="upn">Rebuilds fine detail with an AI super-resolution model, for small, cropped or older photos. Runs on your device (model about 3 MB). Large photos take a while.</p>
@@ -187,7 +191,7 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
     <div id="p-crop"></div>
     <div class="btns"><button id="cropreset">Reset crop</button></div>
   </details>
-  <p class="note">Click the photo to zoom 100%, drag to pan. Hold “Before” or the \ key to compare. Double-click a slider’s name to reset it. Ctrl/⌘+Z to undo.</p>
+  <p class="note">Use the zoom slider, mouse wheel or + / − keys to zoom; click the photo to jump to 100%, drag to pan. Hold “Before” or the \ key to compare. Double-click a slider’s name to reset it. Ctrl/⌘+Z to undo.</p>
 </aside>
 </main>
 
@@ -494,7 +498,7 @@ function render(){if(!gl||!SW)return;
  cv.style.width=cw+'px';cv.style.height=ch+'px';
  pw=Math.max(1,Math.round(Math.min(cw*dpr,g.ow,4096)));ph=Math.max(1,Math.round(pw/a));
  draw(S,pw,ph,[vx,vy,vz],bef);
- $('zb').textContent=vz===1?'Fit':Math.round(vz*pw/g.ow*100)+'%';cv.classList.toggle('z',vz>1&&!healOn);
+ {const fp=Math.max(1,Math.round(pw/g.ow*100)),cp=Math.round(vz*pw/g.ow*100);$('zr').min=fp;if(document.activeElement!==$('zr'))$('zr').value=cp;$('zb').textContent=vz===1?`Fit ${fp}%`:cp+'%'}cv.classList.toggle('z',vz>1&&!healOn);
  cv.classList.toggle('chk',hasMask&&S.bg==='clear');
  $('bef').style.display=bef?'block':'none';
  $('info').textContent=`${name} · ${SW} × ${SH}`+(Math.round(g.ow)!==SW||Math.round(g.oh)!==SH?` · crop ${Math.round(g.ow)} × ${Math.round(g.oh)}`:'');
@@ -820,7 +824,17 @@ addEventListener('keyup',e=>{if(e.key==='\\')setB(false)});
 /* ---------- zoom, pan, spot heal on the photo ---------- */
 let pd=null,healOn=false;const cz=()=>{const h=.5/vz;vx=Math.min(1-h,Math.max(h,vx));vy=Math.min(1-h,Math.max(h,vy))};
 function zoomAt(fx,fy){if(vz>1){vz=1;vx=vy=.5}else{const g=geo(S);vz=Math.max(2,g.ow/pw);vx=fx;vy=fy;cz()}req()}
-$('zb').onclick=()=>zoomAt(.5,.5);
+/* custom zoom: slider, buttons, mouse wheel (zooms toward the pointer) */
+function setZoom(pct,fx=.5,fy=.5){if(!SW)return;const g=geo(S),nz=Math.max(1,Math.min(400,pct)/100*g.ow/pw),ux=vx+(fx-.5)/vz,uy=vy+(fy-.5)/vz;
+ vz=nz;if(vz<=1.0001){vz=1;vx=vy=.5}else{vx=ux-(fx-.5)/vz;vy=uy-(fy-.5)/vz;cz()}req()}
+const curPct=()=>vz*pw/geo(S).ow*100;
+$('zr').oninput=e=>setZoom(+e.target.value);
+$('zf').onclick=()=>setZoom(0);$('z1').onclick=()=>setZoom(100);
+$('zp').onclick=()=>setZoom(curPct()*1.25);$('zm').onclick=()=>setZoom(curPct()/1.25);
+stage.addEventListener('wheel',e=>{if(!SW)return;e.preventDefault();const r=cv.getBoundingClientRect();
+ setZoom(curPct()*Math.exp(-e.deltaY*.0015),(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)},{passive:false});
+addEventListener('keydown',e=>{if(e.target.matches('input:not([type=range]),select')||e.ctrlKey||e.metaKey)return;
+ if(e.key==='+'||e.key==='=')setZoom(curPct()*1.25);if(e.key==='-')setZoom(curPct()/1.25);if(e.key==='0')setZoom(0);if(e.key==='1')setZoom(100)});
 function toSrc(cxp,cyp){const r=cv.getBoundingClientRect(),g=geo(S);
  let u=[vx+((cxp-r.left)/r.width-.5)/vz,vy+((cyp-r.top)/r.height-.5)/vz];
  if(S.bd>0){const mn=Math.min(g.ow,g.oh),bx=S.bd/100*mn/g.ow,by=S.bd/100*mn/g.oh;u=[(u[0]-bx)/(1-2*bx),(u[1]-by)/(1-2*by)]}
