@@ -33,6 +33,7 @@ button.on{border-color:var(--ac);color:var(--ac)}
   <button id="undo" disabled>Undo</button>
   <button id="redo" disabled>Redo</button>
   <button id="cmp" title="Hold to see the original (or hold the \ key)">Hold: before</button>
+  <button id="tune" class="pri" title="Analyse the photo and set every adjustment for a professional result">Auto tune</button>
   <button id="auto">Auto</button>
   <button id="enh">Enhance</button>
   <button id="reset">Reset</button>
@@ -103,7 +104,7 @@ button.on{border-color:var(--ac);color:var(--ac)}
 .ph .ed{position:absolute;left:5px;bottom:5px;width:9px;height:9px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 2px #000a}
 </style>
 <section id="roll" hidden>
-  <div class="sh"><b id="rc">Photos</b><button id="cpy">Copy look</button><button id="pst" disabled>Paste look</button><button id="all">Apply look to all</button><button id="enall">Enhance all</button><button id="addp">Add photos</button></div>
+  <div class="sh"><b id="rc">Photos</b><button id="cpy">Copy look</button><button id="pst" disabled>Paste look</button><button id="all">Apply look to all</button><button id="enall">Auto tune all</button><button id="addp">Add photos</button></div>
   <div id="film" class="scroll"></div>
 </section>
 <section id="strip">
@@ -585,8 +586,7 @@ $('pst').onclick=()=>{if(!clip)return;Object.assign(S,clone(clip));commit();sync
  if(!hasMask&&NEEDS.some(k=>S[k]&&S[k]!=='keep'))runSeg()};
 $('all').onclick=()=>{const l=lookOf(S);let n=0;photos.forEach((p,i)=>{if(i===pi||p.bad)return;p.S=Object.assign(clone(p.S||DEF),clone(l));pushH(p);p.view=null;n++});roll();
  flash(`Look applied to ${n} other photo${n===1?'':'s'}. Subject effects are worked out per photo when you open or export it.`)};
-$('enall').onclick=()=>{let n=0;photos.forEach((p,i)=>{if(p.bad)return;const st=i===pi?stats:p.stats;if(!st)return;const v=Object.assign(autoValsOf(st),ENH);
-  if(i===pi){Object.assign(S,v);commit();syncUI();req()}else{p.S=Object.assign(clone(p.S||DEF),v);pushH(p);p.view=null}n++});roll();flash(`Enhanced ${n} photo${n===1?'':'s'}`)};
+/* Auto tune all: defined with Auto tune below */
 $('addp').onclick=()=>$('file').click();
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
@@ -1043,6 +1043,7 @@ $('awb').onclick=()=>{if(busy||!stats)return;look(awbOf(stats))};
 /* ---------- pro one-click ---------- */
 const PRO=[
  ['Pro workflow',[
+  ['Auto tune (master)',()=>tuneVals()],
   ['Full pro edit',()=>({...autoValsOf(stats),...awbOf(stats),clarity:10,texture:8,vibrance:15,sharpen:40,nr:15,dehaze:5,vignette:-10})],
   ['Auto tone',()=>autoValsOf(stats)],['Auto color',()=>awbOf(stats)],['Auto tone + color',()=>({...autoValsOf(stats),...awbOf(stats)})],
   ['Output sharpen',{sharpen:70,texture:10}],['Clean noise',{nr:55,sharpen:25}]]],
@@ -1067,6 +1068,93 @@ $('pro').innerHTML=PRO.map(([g,it],gi)=>`<h4>${g}</h4><div class="btns">${it.map
 $('pro').onclick=e=>{const b=e.target.closest('button');if(!b||busy||!stats)return;const[gi,ii]=b.dataset.p.split('-').map(Number),x=PRO[gi][1][ii][1],v=typeof x==='function'?x():clone(x);
  if('aspect'in v)vz=1;look(v);if(!hasMask&&NEEDS.some(k=>v[k]&&v[k]!=='keep'))runSeg()};
 $('bdm').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.bdc=b.dataset.d;if(!S.bd)S.bd=4;commit();syncUI();req()};
+
+/* ---------- master Auto tune ----------
+   1) read the photo: brightness spread, clipping, color cast, saturation, haze, noise, sharpness, skin, sky
+   2) decide the scene (portrait, landscape/sky, night, hazy) and pick a starting edit
+   3) render small test previews and correct exposure, black/white points and color until they hit pro targets */
+function hueOf(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(d<1e-6)return 0;let h=mx===r?(g-b)/d%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;return h<0?h+360:h}
+function analyze(){const src=cur(),k=Math.min(1,384/Math.max(SW,SH)),w=Math.max(8,Math.round(SW*k)),h=Math.max(8,Math.round(SH*k));
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,w,h);
+ const d=x.getImageData(0,0,w,h).data,n=w*h,L=new Float32Array(n);let gr=0,gg=0,gb=0,gn=0,ch=0,skin=0,sky=0,top=0,dcs=0,hiC=0,loC=0,warmSat=0;
+ for(let i=0,j=0;i<d.length;i+=4,j++){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,l=.2126*r+.7152*g+.0722*b,mx=Math.max(r,g,b),mn=Math.min(r,g,b),cc=mx-mn;L[j]=l;ch+=cc;dcs+=mn;
+  if(l>.985)hiC++;if(l<.015)loC++;if(l>.1&&l<.9&&cc<.35){gr+=r;gg+=g;gb+=b;gn++}
+  const hu=hueOf(r,g,b),sat=cc/Math.max(1e-3,1-Math.abs(2*l-1)),yy=Math.floor(j/w);
+  if(hu>5&&hu<48&&sat>.15&&sat<.68&&l>.2&&l<.85)skin++;
+  if(hu>15&&hu<50&&sat>.45)warmSat++;
+  if(yy<h*.4){top++;if((hu>185&&hu<255&&cc>.06&&l>.3)||(l>.78&&cc<.12))sky++}}
+ const S2=Float32Array.from(L).sort(),q=p=>S2[Math.min(n-1,Math.floor(p*n))];let mean=0;for(const v of L)mean+=v;mean/=n;let vr=0;for(const v of L)vr+=(v-mean)**2;
+ /* white patch: brightest unclipped near-neutral pixels show the true light color */
+ const thr=q(.985);let wr=0,wg=0,wb=0,wn=0;for(let i=0,j=0;i<d.length;i+=4,j++){if(L[j]>=thr&&L[j]<.985){const r=d[i],g=d[i+1],b=d[i+2];if(Math.max(r,g,b)-Math.min(r,g,b)<70){wr+=r;wg+=g;wb+=b;wn++}}}
+ /* noise and sharpness from a full-resolution crop */
+ const cs=Math.min(512,SW,SH),c0=src.getContext('2d',{willReadFrequently:true}).getImageData((SW-cs)>>1,(SH-cs)>>1,cs,cs).data,lap=[],cl=[];
+ const LL=i=>.3*c0[i]+.59*c0[i+1]+.11*c0[i+2];
+ for(let y=1;y<cs-1;y+=2)for(let xx=1;xx<cs-1;xx+=2){const i=(y*cs+xx)*4,l=LL(i),a=Math.abs(4*l-LL(i-4)-LL(i+4)-LL(i-cs*4)-LL(i+cs*4))/4;lap.push(a);
+  if(l<90){const rg=c0[i]-c0[i+1],bg=c0[i+2]-c0[i+1],rg2=(c0[i-4]-c0[i-3]+c0[i+4]-c0[i+5])/2,bg2=(c0[i-2]-c0[i-3]+c0[i+6]-c0[i+5])/2;cl.push(Math.abs(rg-rg2)+Math.abs(bg-bg2))}}
+ lap.sort((a,b)=>a-b);cl.sort((a,b)=>a-b);const med=a=>a.length?a[a.length>>1]:0;let edge=0,ec=0;for(let i=Math.floor(lap.length*.95);i<lap.length;i++){edge+=lap[i];ec++}
+ return{p01:q(.01),p05:q(.05),p10:q(.1),p50:q(.5),p90:q(.9),p95:q(.95),p99:q(.99),std:Math.sqrt(vr/n),chroma:ch/n,hiClip:hiC/n,loClip:loC/n,
+  gray:gn>50?[gr/gn,gg/gn,gb/gn]:null,white:wn>20?[wr/wn,wg/wn,wb/wn]:null,haze:dcs/n,skin:skin/n,sky:top?sky/top:0,warm:warmSat/n,
+  noise:med(lap),cnoise:med(cl),edge:ec?edge/ec:0}}
+function measure(v){const w=320,h=Math.max(8,Math.round(320*geo(v).oh/geo(v).ow));draw(v,w,h,[.5,.5,1],false);
+ const px=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);const L=new Float32Array(w*h);let ch=0;
+ for(let i=0,j=0;i<px.length;i+=4,j++){const r=px[i],g=px[i+1],b=px[i+2];L[j]=(.2126*r+.7152*g+.0722*b)/255;ch+=(Math.max(r,g,b)-Math.min(r,g,b))/255}
+ let mu=0;for(const x of L)mu+=x;mu/=L.length;let va=0;for(const x of L)va+=(x-mu)**2;
+ L.sort();const q=p=>L[Math.min(L.length-1,Math.floor(p*L.length))];return{p005:q(.005),p50:q(.5),p995:q(.995),chroma:ch/(w*h),std:Math.sqrt(va/L.length)}}
+const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+let lastTune='';
+function tuneVals(){if(!SW)return{};const A=analyze(),R=Math.round;
+ const night=A.p50<.16&&A.p90<.55,portrait=A.skin>.04,skyScene=A.sky>.18&&!night,hazy=!night&&A.haze>.22&&A.p05>.07,golden=A.warm>.12;
+ const v={};
+ /* white balance: blend grey-world and white-patch, keep sunset/golden warmth, cap the shift */
+ let cast=A.gray;if(A.white&&A.gray)cast=A.gray.map((x,i)=>x*.5+A.white[i]/255*.5);
+ if(cast){const[r,g,b]=cast,str=golden?.25:night?.45:.6;v.temp=R(clampN((b-r)/(.32*(r+b))*100*str,-35,35));v.tint=R(clampN((1-(r+b)/2/g)/.22*100*str,-25,25))}
+ v.highlights=-R(clampN((A.p95-.78)*220+A.hiClip*2500,0,75));
+ v.shadows=R(clampN((.22-A.p10)*170+A.loClip*1200,0,night?35:60));
+ v.contrast=R(clampN((.23-A.std)*220,-10,30));
+ v.vibrance=R(clampN((.17-A.chroma)*260,6,38));v.saturation=R(clampN((.12-A.chroma)*60,0,8));
+ v.dehaze=hazy?R(clampN((A.haze-.18)*60,4,12)):0;
+ v.clarity=portrait?6:night?10:skyScene?18:14;v.texture=portrait?-6:10;
+ v.nr=R(clampN((A.noise-2.2)*8,0,60));v.cnr=R(clampN((A.cnoise-3)*7,0,70));
+ v.sharpen=R(clampN((A.edge<18?55:38)-v.nr*.2,20,70));
+ v.vignette=portrait?-12:-8;
+ if(portrait)Object.assign(v,{skin:25,skinB:8});
+ if(skyScene)Object.assign(v,{skS:18,skE:-.15});
+ if(night)Object.assign(v,{cnr:Math.max(v.cnr,40),nr:Math.max(v.nr,25),bloom:10,highlights:Math.min(v.highlights,-25)});
+ /* start from a neutral look but keep crop, lens fixes, healed spots and subject edits */
+ const base=clone(DEF);[...GEO,'spots','ds','pv','ph','ca','sEv','sCl','sSa','sTp','bEv','bSa','bTp','bBl','bg','bd','bdc'].forEach(k=>base[k]=clone(S[k]));
+ const t=Object.assign(base,v);t.exposure=0;t.whites=0;t.blacks=0;t.bd=0;
+ let tm=night?.27:portrait?.5:.46;const tm0=tm,tc=night?.12:portrait?.14:.17,ts=night?.17:portrait?.19:.21,flat=clone(DEF.curve);
+ /* levels: set black and white points on the tone curve, then bring the midtones to target with exposure */
+ let bp=0,wp=1;
+ const eMin=night?-.5:-1,eMax=night?2.2:2.5;
+ for(let it=0;it<6;it++){const raw=measure({...t,curve:flat});
+  bp=clampN(raw.p005-.006,0,.3);wp=clampN(raw.p995+.004,Math.max(bp+.3,.6),1);
+  const mid=(raw.p50-bp)/(wp-bp);
+  /* keep the scene's own mood: move the midtones only part-way toward the target */
+  if(it===0)tm=clampN(tm0*.6+mid*.4,tm0-.07,tm0+.07);
+  t.exposure=clampN(t.exposure+2.2*Math.log2(tm/Math.max(mid,.01))*.7,eMin,eMax)}
+ /* gentle S-curve between the points gives the finished, professional contrast */
+ const sc=night?.24:portrait?.235:.22,pt=f=>Math.round((bp+(wp-bp)*f)*1000)/1000;
+ t.curve={...clone(DEF.curve),rgb:[[pt(0),0],[pt(.25),sc],[pt(.75),1-sc],[pt(1),1]]};
+ for(let it=0;it<3;it++){const m=measure(t);t.contrast=clampN(t.contrast+(ts-m.std)*140,-10,22);t.vibrance=clampN(t.vibrance+(tc-m.chroma)*140,0,45);
+  t.exposure=clampN(t.exposure+2.2*Math.log2(tm/Math.max(m.p50,.01))*.5,eMin,eMax)}
+ /* brightening a dark photo lifts its noise too: clean more the more it was lifted */
+ if(t.exposure>.3){t.nr=R(clampN(t.nr+t.exposure*12,0,70));t.cnr=R(clampN(t.cnr+t.exposure*15,0,80))}
+ t.bd=S.bd;t.contrast=R(t.contrast);
+ t.exposure=Math.round(t.exposure*100)/100;t.vibrance=R(t.vibrance);
+ const say=[night?'night':portrait?'portrait':skyScene?'landscape':hazy?'hazy scene':'general'];
+ if(Math.abs(t.exposure)>=.1)say.push(`exposure ${t.exposure>0?'+':''}${t.exposure.toFixed(2)}`);
+ if(Math.abs(v.temp||0)>=5)say.push(v.temp>0?'warmed color':'cooled color');
+ if(v.highlights<=-20)say.push('highlights recovered');if(v.shadows>=15)say.push('shadows opened');
+ if(bp>.02||wp<.97)say.push('levels set');if(v.dehaze)say.push('haze cut');if(t.nr>=15||t.cnr>=20)say.push('noise cleaned');if(portrait)say.push('skin softened');if(skyScene)say.push('sky enhanced');
+ lastTune=say;return t}
+async function autoTune(){if(busy||!SW||!gl)return;setBusy('Auto tune: reading the photo…',null);await tick();
+ try{const t=tuneVals();S=t;commit();syncUI();roll();req();setBusy('');flash('Auto tune · '+lastTune.join(' · '))}catch(e){setBusy('');flash('Auto tune could not finish: '+(e&&e.message||e))}}
+$('tune').onclick=autoTune;
+$('enall').onclick=async()=>{if(busy||!photos.length)return;const start=pi;let n=0;
+ for(let i=0;i<photos.length;i++){if(photos[i].bad)continue;if(!await openPhoto(i))continue;setBusy(`Auto tune all: ${i+1} of ${photos.length}…`,i/photos.length);await tick();
+  S=tuneVals();commit();n++;setBusy('')}
+ await openPhoto(start);syncUI();roll();req();flash(`Auto tuned ${n} photo${n===1?'':'s'}`)};
 
 /* ---------- night looks + night stacking ---------- */
 $('nlooks').innerHTML=PRE['Night'].map(([n],i)=>`<button data-n="${i}">${esc(n)}</button>`).join('');
