@@ -46,4 +46,5 @@ The installer appears in `dist/`. `npm start` runs the app without installing it
 ## Third-party components
 
 - Subject selection: ISNet model as packaged by `@imgly/background-removal-data` (AGPL-3.0), run with ONNX Runtime Web (MIT).
+- Face finding and face map: `@vladmandic/face-api` (MIT).
 - Upscaling: ESRGAN models from `@upscalerjs/esrgan-medium` (MIT), run with TensorFlow.js (Apache-2.0).
