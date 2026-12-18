@@ -410,12 +410,14 @@ void main(){
  float tpx=tp+lm*mix(bTp,sTp,m)+skT*skw;
  vec3 wb=vec3(1.+.32*tpx,1.+.04*tpx-.22*tn,1.-.32*tpx);wb/=lu(wb);
  float e=exp2(ev+lm*mix(bEv,sEv,m)+skE*skw+grE*(1.-smoothstep(0.,.65,u.y)));l*=wb*e;lb*=wb*e;
- if(FL1.x>0.||FL2.x>0.){float mm=HM>.5?smoothstep(.15,.6,m):1.;vec2 dl=(uv-FLP)*S/max(S.x,S.y);float rr=length(dl)/max(FL1.y,.01),fall=1./(1.+rr*rr*2.5);
-  vec3 lc=vec3(1.+.14*FL1.z,1.+.02*FL1.z,1.-.16*FL1.z);float gn=FL1.x*5.*mix(fall,mm*.75,FL2.z)*(HM>.5?mix(.3,1.,mm):1.);
-  float fillS=1.+.6*(1.-smoothstep(0.,.18,lu(l)));l*=1.+gn*fillS*lc;lb*=1.+gn*lc;
-  if(HM>.5){float bgk=mix(1.,1.-.55*FL1.w,1.-mm);l*=bgk;lb*=bgk;
-   if(FL2.x>0.){vec2 o=6./vec2(textureSize(M,0));float mn=min(min(texture(M,uv+vec2(o.x,0.)).r,texture(M,uv-vec2(o.x,0.)).r),min(texture(M,uv+vec2(0.,o.y)).r,texture(M,uv-vec2(0.,o.y)).r));
-    l*=1.+FL2.x*4.*smoothstep(.05,.5,m-mn)*lc;}}}
+ if(FL1.x>0.||FL2.x>0.){float mm=HM>.5?smoothstep(.35,.8,m):1.;mm*=mm*(3.-2.*mm);vec2 dl=(uv-FLP)*S/max(S.x,S.y);float rr=length(dl)/max(FL1.y,.01),fall=1./(1.+rr*rr*2.5);
+  vec3 lc=vec3(1.+.12*FL1.z,1.+.02*FL1.z,1.-.14*FL1.z);float gn=FL1.x*5.*mix(fall,mm*.75,FL2.z)*(HM>.5?mix(.08,1.,mm):1.);
+  /* highlight-safe light: brightness rises toward a ceiling and never clips, so dark areas gain a lot and bright skin almost nothing */
+  float fL=lu(l),fW=.6,fG=gn*(1.+.6*(1.-smoothstep(0.,.18,fL)));
+  if(fL<fW&&fG>0.){float fM=fW-(fW-fL)*exp(-fL*fG/max(fW-fL,1e-3)),k=fM/max(fL,1e-4);l*=k*mix(vec3(1.),lc,min(1.,fG));lb*=k;}
+  if(HM>.5){float bgk=mix(1.,1.-.5*FL1.w,1.-mm);l*=bgk;lb*=bgk;
+   if(FL2.x>0.){vec2 o=4./vec2(textureSize(M,0));float mn=min(min(texture(M,uv+vec2(o.x,0.)).r,texture(M,uv-vec2(o.x,0.)).r),min(texture(M,uv+vec2(0.,o.y)).r,texture(M,uv-vec2(0.,o.y)).r));
+    l*=1.+FL2.x*1.6*smoothstep(.1,.5,m-mn)*(1.-smoothstep(.15,.5,lu(l)))*lc;}}}
  if(dh>0.){float k=dh*.07;l=max(l-k*.6,0.)/(1.-k);lb=max(lb-k*.6,0.)/(1.-k);}
  else{l=mix(l,vec3(.5)+l*.45,-dh*.35);lb=mix(lb,vec3(.5)+lb*.45,-dh*.35);}
  vec3 g=pow(l,vec3(1./2.2));float Lb=pow(lu(lb),1./2.2);
@@ -440,12 +442,12 @@ void main(){
  float wS=1.-smoothstep(0.,.55+GB*.3,y),wH=smoothstep(.45+GB*.3,1.,y);
  g+=ts*GS.y*.35*wS+th*GH.y*.35*wH;
  g=mix(vec3(fd*.13),vec3(1.-fd*.05),g);
- g*=1.+skb*skin*.25;
+ g=skb>0.?mix(g,1.-(1.-g)*.8,skb*skin):g*(1.+skb*skin*.25);
  if(FM>.5){float tw=FU1.x,eB=FU1.y,eW=FU1.z,eD=FU1.w,eHu=FU2.x,eA=FU2.y,rE=FU2.z,lH=FU2.w,lA=FU3.x,br=FU3.y,bu=FU3.z,bH=FU3.w,hlg=FU4.x,ctg=FU4.y,shn=FU4.z,tnn=FU4.w;
   float ly=lu(g);
   if(tw>0.){float w=F1.g*tw*smoothstep(.18,.42,ly);vec3 h=toHsl(g);h.y*=1.-.8*w;h.z=min(1.,h.z+.13*w);g=fromHsl(h);}
   if(eD>0.){float w=F1.a*eD;vec3 h=toHsl(g);h.z=min(1.,h.z+.11*w);h.y*=1.-.3*w;g=fromHsl(h);}
-  if(eB>0.)g=mix(g,min(g*1.3+.03,1.),F1.b*eB*.8);
+  if(eB>0.)g=mix(g,1.-(1.-g)*.72,F1.b*eB*.8);
   if(eW>0.){float w=F1.b*(1.-IR)*smoothstep(.3,.55,ly)*eW;g=mix(g,vec3(min(1.,lu(g)*1.12)),w*.75);}
   if(rE>.5){float mg=max(g.g,g.b);if(g.r>mg*1.4)g.r=mix(g.r,mg,IR);}
   if(eA>0.){float w=IR*eA*(1.-smoothstep(.35,.8,ly));vec3 h=toHsl(g);g=mix(g,fromHsl(vec3(eHu,.6,h.z*1.05)),w*.85);}
@@ -465,6 +467,8 @@ void main(){
  if(SHM>.5&&HM>.5)g=mix(g,vec3(1.,.25,.3),m*.5);
  float al=1.;
  if(HM>.5&&BG>0){if(BG==3)al=m;else g=mix(BG==1?vec3(1.):vec3(0.),g,m);}
+ /* highlight safety net: roll highlights off smoothly instead of clipping, keeping their color */
+ {float gm=max(g.r,max(g.g,g.b));if(gm>.9){float nm=.9+.1*(1.-exp(-(gm-.9)/.1));g*=nm/gm;}}
  o=vec4(clamp(g,0.,1.),al);
 }`;
 const FTX=[];let P,U={},TX,CT,MT,SW=0,SH=0,lutKey='';
@@ -1391,14 +1395,15 @@ async function applyFlash(i){if(busy||!SW)return;const p=FLASH[i][1];
  let ax=SW/2,ay=SH*.4,sc=Math.min(SW,SH)*.25,what='the center';
  if(faces){const P=faces[0].map(([u,v])=>[u*SW,v*SH]),G=geomOf(P);ax=(P[27][0]+P[8][0])/2;ay=(P[27][1]+P[8][1])/2;sc=G.fw;what='the face'}
  else{const B=subjectBox();if(B){ax=B.cx;ay=B.top+B.h*.25;sc=B.h*.35;what='the subject'}}
+ const faceBox=faces?(()=>{const P=faces[0].map(([u,v])=>[u*SW,v*SH]),xs=P.slice(0,17).map(p=>p[0]),ys=[...P.slice(0,17),P[19],P[24]].map(p=>p[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]})():null;
  /* auto strength: measure how dark the subject is and set the flash to expose it properly */
  let A=p.A;{const k=256/Math.max(SW,SH),w=Math.max(8,Math.round(SW*k)),h=Math.max(8,Math.round(SH*k)),c=document.createElement('canvas');c.width=w;c.height=h;
   const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(cur(),0,0,w,h);const d=x.getImageData(0,0,w,h).data,L=[];
-  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const inS=maskU8?maskU8[Math.min(1023,(y/h*1024)|0)*1024+Math.min(1023,(xx/w*1024)|0)]>128:Math.hypot(xx/w-ax/SW,y/h-ay/SH)<.25;
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const inS=faceBox?(xx/w*SW>faceBox[0]&&xx/w*SW<faceBox[2]&&y/h*SH>faceBox[1]&&y/h*SH<faceBox[3]):maskU8?maskU8[Math.min(1023,(y/h*1024)|0)*1024+Math.min(1023,(xx/w*1024)|0)]>128:Math.hypot(xx/w-ax/SW,y/h-ay/SH)<.25;
    if(inS){const i=(y*w+xx)*4;L.push((.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255)}}
-  if(L.length>20){L.sort((a,b)=>a-b);const med=Math.max(.01,L[L.length>>1]*Math.pow(2,S.exposure/2.2)),need=Math.pow(.42/med,2.2);
-   A=Math.round(clampN((need-1)/(5*(1-.25*p.S/100)),.12,1)*100*(p.A/50))}}
- A=Math.round(clampN(A,8,100));
+  if(L.length>20){L.sort((a,b)=>a-b);const med=Math.max(.01,L[Math.floor(L.length*.6)]*Math.pow(2,S.exposure/2.2)),need=Math.pow((faceBox?.5:.42)/med,2.2);
+   A=Math.round(clampN((need-1)/(5*(1-.25*p.S/100)),.03,1)*100*(p.A/50))}}
+ A=Math.round(clampN(A,3,100));
  Object.assign(S,{flX:clampN((ax+p.dx*sc)/SW,0,1),flY:clampN((ay+p.dy*sc)/SH,0,1),flR:Math.round(clampN(p.r*sc/Math.max(SW,SH)*100,5,100)),
   flA:A,flS:p.S,flT:p.T,flB:hasMask?p.B:0,flRim:hasMask?p.rim:0,flC:!!(p.C&&faces)});
  commit();syncUI();req();
