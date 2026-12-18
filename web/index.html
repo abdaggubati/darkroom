@@ -157,6 +157,12 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
       <h4>Reshape</h4><div id="p-fshape"></div>
     </fieldset>
   </details>
+  <details open><summary>Flash &amp; relight <small>AI</small></summary>
+    <div class="btns" id="flp"></div>
+    <div id="p-flash"></div>
+    <div class="btns"><button id="flplace">Place light</button><button id="flcatch">Catchlights</button></div>
+    <p class="note">Lights the person like a real flash or studio light, for photos taken in the dark. It aims at the face automatically (it finds the subject and face on first use). Use Place light, then click the photo to move the light anywhere.</p>
+  </details>
   <details><summary>AI enhance <small>one tap</small></summary>
     <div class="btns"><button id="hd" class="pri">One-tap HD</button><button id="phd">Portrait HD</button><button id="rst">Restore old photo</button><button id="unb">Unblur</button><button id="awb">Auto white balance</button></div>
     <p class="note">One-tap HD upscales small photos with AI, then balances color, cleans noise and sharpens. Portrait HD also smooths skin and softly blurs the background. Restore fixes faded, color-cast or grainy scans. Unblur sharpens mild softness; it can’t rebuild a badly blurred face.</p>
@@ -256,12 +262,13 @@ const Z8=()=>[0,0,0,0,0,0,0,0];
 const DEF={exposure:0,contrast:0,highlights:0,shadows:0,whites:0,blacks:0,temp:0,tint:0,vibrance:0,saturation:0,
  texture:0,clarity:0,dehaze:0,vignette:0,grain:0,fade:0,sharpen:0,nr:0,hh:Z8(),hs:Z8(),hl:Z8(),
  gsH:220,gsS:0,ghH:40,ghS:0,gBal:0,curve:{rgb:[[0,0],[1,1]],r:[[0,0],[1,1]],g:[[0,0],[1,1]],b:[[0,0],[1,1]]},
- skin:0,skinB:0,spots:[],sEv:0,sCl:0,sSa:0,sTp:0,bEv:0,bSa:0,bTp:0,bBl:0,bg:'keep',ds:0,pv:0,ph:0,ca:0,glow:0,lk:0,tsA:0,tsP:50,grE:0,skE:0,skS:0,skT:0,bd:0,bdc:'white',cnr:0,bloom:0,stars:0,tan:0,shine:0,hlt:0,ctr:0,eyeB:0,eyeW:0,eyeDC:0,fEyes:0,eyeA:0,eyeH:200,redEye:false,teeth:0,lipA:0,lipH:350,fLips:0,brow:0,blush:0,blushH:20,fSlim:0,fChin:0,fNose:0,
+ skin:0,skinB:0,spots:[],sEv:0,sCl:0,sSa:0,sTp:0,bEv:0,bSa:0,bTp:0,bBl:0,bg:'keep',ds:0,pv:0,ph:0,ca:0,glow:0,lk:0,tsA:0,tsP:50,grE:0,skE:0,skS:0,skT:0,bd:0,bdc:'white',cnr:0,bloom:0,stars:0,tan:0,shine:0,hlt:0,ctr:0,eyeB:0,eyeW:0,eyeDC:0,fEyes:0,eyeA:0,eyeH:200,redEye:false,teeth:0,lipA:0,lipH:350,fLips:0,brow:0,blush:0,blushH:20,fSlim:0,fChin:0,fNose:0,flA:0,flS:50,flX:.5,flY:.4,flR:35,flT:0,flB:0,flRim:0,flC:false,
  rot:0,fh:false,fv:false,straight:0,aspect:'orig',zoom:100,ox:0,oy:0};
 const GEO=['rot','fh','fv','straight','aspect','zoom','ox','oy'];
 /* per-photo work that presets never touch */
 const FACEK=['tan','shine','hlt','ctr','eyeB','eyeW','eyeDC','fEyes','eyeA','eyeH','redEye','teeth','lipA','lipH','fLips','brow','blush','blushH','fSlim','fChin','fNose'];
-const KEEP=[...FACEK,...GEO,'spots','ds','pv','ph','ca','skin','skinB','sEv','sCl','sSa','sTp','bEv','bSa','bTp','bBl','bg'];
+const FLK=['flS','flA','flX','flY','flR','flT','flB','flRim','flC'];
+const KEEP=[...FLK,...FACEK,...GEO,'spots','ds','pv','ph','ca','skin','skinB','sEv','sCl','sSa','sTp','bEv','bSa','bTp','bBl','bg'];
 let S=clone(DEF);
 
 /* ---------- sliders ---------- */
@@ -278,6 +285,7 @@ const SL={
  flip:[['teeth','Whiten teeth',0,100],['lipA','Lip color',0,100],['fLips','Plump lips',0,100]],
  fbrow:[['brow','Define brows',0,100],['blush','Blush',0,100]],
  fshape:[['fSlim','Slim face',0,100],['fChin','Chin length'],['fNose','Slim nose',0,100]],
+ flash:[['flA','Flash strength',0,100],['flR','Light size',5,100],['flS','Even coverage',0,100],['flT','Flash warmth',-100,100,1,WARM],['flB','Background falloff',0,100],['flRim','Rim light',0,100]],
  tool:[['grE','Graduated filter (top)',-2,2,.01],['tsA','Tilt-shift blur',0,100],['tsP','Tilt-shift focus line',0,100],['bd','Border',0,15,.5]],
  det:[['sharpen','Sharpening',0,150],['nr','Noise reduction',0,100]],
  ret:[['skin','Skin smoothing',0,100],['skinB','Skin brightness']],
@@ -286,7 +294,7 @@ const SL={
  grade:[['gsH','Shadows hue',0,360,1,HUE],['gsS','Shadows amount',0,100],['ghH','Highlights hue',0,360,1,HUE],['ghS','Highlights amount',0,100],['gBal','Balance']],
  crop:[['straight','Straighten',-45,45,.1],['zoom','Crop zoom',100,300,1],['ox','Crop position X'],['oy','Crop position Y']]
 };
-const POS=['grain','fade','sharpen','nr','gsS','ghS','skin','bBl','glow','lk','tsA','tsP','bd','cnr','bloom','stars','shine','hlt','ctr','eyeB','eyeW','eyeDC','fEyes','eyeA','teeth','lipA','fLips','brow','blush','fSlim','fNose'];
+const POS=['grain','fade','sharpen','nr','gsS','ghS','skin','bBl','glow','lk','tsA','tsP','bd','cnr','bloom','stars','shine','hlt','ctr','eyeB','eyeW','eyeDC','fEyes','eyeA','teeth','lipA','fLips','brow','blush','fSlim','fNose','flA','flR','flS','flB','flRim'];
 const fmt=(k,v)=>/^(exposure|sEv|bEv|skE|grE)$/.test(k)?(v>0?'+':'')+v.toFixed(2):k==='bd'?v+'%':k==='straight'?v.toFixed(1)+'°':/H$/.test(k)?v+'°':k==='zoom'?v+'%':(v>0&&!POS.includes(k)?'+':'')+v;
 const row=(id,label,min=-100,max=100,step=1,tr)=>`<div class="row"><label for="${id}" data-r="${id}">${label}</label><output id="o-${id}"></output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}"${tr?` style="--tr:${tr}"`:''}></div>`;
 for(const p in SL)$('p-'+p).innerHTML=SL[p].map(([k,l,a,b,s,t])=>row('s-'+k,l,a,b,s,t)).join('');
@@ -306,7 +314,7 @@ function syncUI(){
  for(const p in SL)for(const [k] of SL[p]){$('s-'+k).value=S[k];$('o-s-'+k).textContent=fmt(k,S[k])}
  hslRows();
  document.querySelectorAll('#asp button').forEach(b=>b.classList.toggle('on',b.dataset.a===S.aspect));
- $('redeye').classList.toggle('on',!!S.redEye);document.querySelectorAll('#lipc button').forEach(b=>b.classList.toggle('on',S.lipA>0&&+b.dataset.h===S.lipH));document.querySelectorAll('#bluc button').forEach(b=>b.classList.toggle('on',S.blush>0&&+b.dataset.h===S.blushH));
+ $('redeye').classList.toggle('on',!!S.redEye);$('flcatch').classList.toggle('on',!!S.flC);document.querySelectorAll('#lipc button').forEach(b=>b.classList.toggle('on',S.lipA>0&&+b.dataset.h===S.lipH));document.querySelectorAll('#bluc button').forEach(b=>b.classList.toggle('on',S.blush>0&&+b.dataset.h===S.blushH));
  document.querySelectorAll('#bdm button').forEach(b=>b.classList.toggle('on',S.bd>0&&b.dataset.d===S.bdc));
  document.querySelectorAll('#bgm button').forEach(b=>b.classList.toggle('on',b.dataset.b===S.bg));
  $('fh').classList.toggle('on',S.fh);$('fv').classList.toggle('on',S.fv);
@@ -342,6 +350,10 @@ uniform vec4 FU1,FU2,FU3,FU4;
 uniform vec4 WP[20];
 uniform vec2 WV[20];
 uniform int NW;
+uniform vec2 FLP;
+uniform vec4 FL1,FL2;
+uniform vec3 EYE[4];
+uniform int NE;
 const vec3 W=vec3(.2126,.7152,.0722);
 float lu(vec3 c){return dot(c,W);}
 vec3 hsv(float h){return clamp(abs(mod(h*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);}
@@ -398,6 +410,12 @@ void main(){
  float tpx=tp+lm*mix(bTp,sTp,m)+skT*skw;
  vec3 wb=vec3(1.+.32*tpx,1.+.04*tpx-.22*tn,1.-.32*tpx);wb/=lu(wb);
  float e=exp2(ev+lm*mix(bEv,sEv,m)+skE*skw+grE*(1.-smoothstep(0.,.65,u.y)));l*=wb*e;lb*=wb*e;
+ if(FL1.x>0.||FL2.x>0.){float mm=HM>.5?smoothstep(.15,.6,m):1.;vec2 dl=(uv-FLP)*S/max(S.x,S.y);float rr=length(dl)/max(FL1.y,.01),fall=1./(1.+rr*rr*2.5);
+  vec3 lc=vec3(1.+.14*FL1.z,1.+.02*FL1.z,1.-.16*FL1.z);float gn=FL1.x*5.*mix(fall,mm*.75,FL2.z)*(HM>.5?mix(.3,1.,mm):1.);
+  float fillS=1.+.6*(1.-smoothstep(0.,.18,lu(l)));l*=1.+gn*fillS*lc;lb*=1.+gn*lc;
+  if(HM>.5){float bgk=mix(1.,1.-.55*FL1.w,1.-mm);l*=bgk;lb*=bgk;
+   if(FL2.x>0.){vec2 o=6./vec2(textureSize(M,0));float mn=min(min(texture(M,uv+vec2(o.x,0.)).r,texture(M,uv-vec2(o.x,0.)).r),min(texture(M,uv+vec2(0.,o.y)).r,texture(M,uv-vec2(0.,o.y)).r));
+    l*=1.+FL2.x*4.*smoothstep(.05,.5,m-mn)*lc;}}}
  if(dh>0.){float k=dh*.07;l=max(l-k*.6,0.)/(1.-k);lb=max(lb-k*.6,0.)/(1.-k);}
  else{l=mix(l,vec3(.5)+l*.45,-dh*.35);lb=mix(lb,vec3(.5)+lb*.45,-dh*.35);}
  vec3 g=pow(l,vec3(1./2.2));float Lb=pow(lu(lb),1./2.2);
@@ -437,6 +455,8 @@ void main(){
   float hc=(F2.a-.5)*2.;g*=1.+(hc>0.?hc*hlg*.3:hc*ctg*.35);
   if(shn>0.){float w=F2.b*shn*smoothstep(.62,.92,lu(g));g=mix(g,g*.86,w);}
   if(tnn!=0.){float w=F2.b*skin;g=tnn>0.?mix(g,g*vec3(.94,.86,.76),w*tnn):mix(g,1.-(1.-g)*.82,-w*tnn);}
+  if(FL2.y>.5&&NE>0){vec2 px=uv*S,lp=FLP*S;for(int i=0;i<4;i++){if(i>=NE)break;vec3 E=EYE[i];vec2 dv=lp-E.xy;vec2 dir=length(dv)>1.?normalize(dv):vec2(0.,-1.);
+   float dd=length(px-(E.xy+dir*E.z*.38))/(E.z*.22);g=mix(g,vec3(.97),(1.-smoothstep(.45,1.,dd))*min(1.,IR*2.)*.85*min(1.,FL1.x*3.));}}
   if(SHF>.5)g=mix(g,vec3(.2,.85,1.),clamp(F1.r+F1.g+F1.b+F1.a+F2.r+F2.g,0.,1.)*.55);}
  if(lk>0.){float lw=1.-smoothstep(0.,.95,length((u-vec2(-.05,.15))*vec2(1.1,1.)));g=1.-(1.-g)*(1.-vec3(1.,.5,.2)*lk*lw*.85);}
  float r=length((u-.5)*2.)/1.4142,mv=smoothstep(.3,1.,r);
@@ -454,7 +474,7 @@ if(!gl){msg('Your browser does not support WebGL2, which this editor needs. Try 
 else{
  P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,VS));gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(P);
  if(!gl.getProgramParameter(P,gl.LINK_STATUS))msg('Shader error: '+gl.getProgramInfoLog(P));
- 'T C M S O OF FL GS GH TH BEF ev ct hi sh wh bl tp tn vb sa tx cl dh vg gr sp fd GB HM SHM sk skb nr sEv sCl sSa sTp bEv bSa bTp bBl LS ds pv ph ca gw tsA tsP grE skE skS skT lk bd FIT BC cn bm stb FA FB FC FM SHF FU1 FU2 FU3 FU4 WP WV NW K BG VW LV HH HS HL'.split(' ').forEach(n=>U[n]=gl.getUniformLocation(P,n));
+ 'T C M S O OF FL GS GH TH BEF ev ct hi sh wh bl tp tn vb sa tx cl dh vg gr sp fd GB HM SHM sk skb nr sEv sCl sSa sTp bEv bSa bTp bBl LS ds pv ph ca gw tsA tsP grE skE skS skT lk bd FIT BC cn bm stb FA FB FC FM SHF FU1 FU2 FU3 FU4 WP WV NW FLP FL1 FL2 EYE NE K BG VW LV HH HS HL'.split(' ').forEach(n=>U[n]=gl.getUniformLocation(P,n));
  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
  const a=gl.getAttribLocation(P,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
  TX=gl.createTexture();CT=gl.createTexture();MT=gl.createTexture();tp(CT);tp(MT);
@@ -508,6 +528,8 @@ function draw(st,w,h,view,bef){
  f('skE',st.skE);f('skS',st.skS/100);f('skT',st.skT/100);f('lk',st.lk/100);f('bd',st.bd/100);f('FIT',fitOf(st));f('cn',st.cnr/100);f('FM',faces&&faces.length?1:0);f('SHF',showFace?1:0);
  gl.uniform4f(U.FU1,st.teeth/100,st.eyeB/100,st.eyeW/100,st.eyeDC/100);gl.uniform4f(U.FU2,st.eyeH/360,st.eyeA/100,st.redEye?1:0,st.lipH/360);
  gl.uniform4f(U.FU3,st.lipA/100,st.brow/100,st.blush/100,st.blushH/360);gl.uniform4f(U.FU4,st.hlt/100,st.ctr/100,st.shine/100,st.tan/100);
+ gl.uniform2f(U.FLP,st.flX,st.flY);gl.uniform4f(U.FL1,st.flA/100,st.flR/100,st.flT/100,st.flB/100);gl.uniform4f(U.FL2,st.flRim/100,st.flC?1:0,(hasMask?st.flS:0)/100,0);
+ {const E=new Float32Array(12);let ne=0;if(faces)for(const F of faces.slice(0,2)){const P=F.map(([u,v])=>[u*SW,v*SH]),G=geomOf(P);for(const c of[G.e1,G.e2]){E.set([c[0],c[1],G.eH*.62],ne*3);ne++}}gl.uniform3fv(U.EYE,E);gl.uniform1i(U.NE,ne)}
  {const w=warpPts(st),a=new Float32Array(80),b=new Float32Array(40);w.forEach((q,i)=>{a.set(q.slice(0,4),i*4);b[i*2]=q[4];b[i*2+1]=q[5]});gl.uniform4fv(U.WP,a);gl.uniform2fv(U.WV,b);gl.uniform1i(U.NW,w.length)}f('bm',st.bloom/100);f('stb',st.stars/100);gl.uniform3f(U.BC,...(st.bdc==='black'?[.06,.06,.06]:[1,1,1]));
  gl.uniform1i(U.BG,hasMask?{keep:0,white:1,black:2,clear:3}[st.bg]||0:0);
  gl.uniform2f(U.GS,st.gsH/360,st.gsS/100);gl.uniform2f(U.GH,st.ghH/360,st.ghS/100);
@@ -948,7 +970,8 @@ cv.addEventListener('pointermove',e=>{brushShow(e);if(!pd)return;const dx=e.clie
  if(pd.m&&vz>1){const r=cv.getBoundingClientRect();vx=pd.vx-dx/r.width/vz;vy=pd.vy-dy/r.height/vz;cz();req()}});
 cv.addEventListener('pointerleave',()=>$('brush').style.display='none');
 cv.addEventListener('pointerup',e=>{if(pd&&!pd.m){
- if(healOn)addSpot(e);else{const r=cv.getBoundingClientRect();zoomAt(vx+((e.clientX-r.left)/r.width-.5)/vz,vy+((e.clientY-r.top)/r.height-.5)/vz)}}pd=null});
+ if(placeOn){const[x,y]=toSrc(e.clientX,e.clientY);S.flX=clampN(x/SW,0,1);S.flY=clampN(y/SH,0,1);if(!S.flA)S.flA=50;commit();syncUI();req();$('flplace').onclick()}
+ else if(healOn)addSpot(e);else{const r=cv.getBoundingClientRect();zoomAt(vx+((e.clientX-r.left)/r.width-.5)/vz,vy+((e.clientY-r.top)/r.height-.5)/vz)}}pd=null});
 function addSpot(e){const[x,y]=toSrc(e.clientX,e.clientY);if(healAt(x,y,Math.max(2,brR()),true)){commit();syncUI();req()}}
 function healAt(x,y,r,loud){if(x<0||y<0||x>=SW||y>=SH)return false;
  if(JSON.stringify(S.spots)!==spotKey)rebake();
@@ -1198,7 +1221,7 @@ function tuneVals(){if(!SW)return{};const A=analyze(),R=Math.round;
  if(skyScene)Object.assign(v,{skS:18,skE:-.15});
  if(night)Object.assign(v,{cnr:Math.max(v.cnr,40),nr:Math.max(v.nr,25),bloom:10,highlights:Math.min(v.highlights,-25)});
  /* start from a neutral look but keep crop, lens fixes, healed spots and subject edits */
- const base=clone(DEF);[...FACEK,...GEO,'spots','ds','pv','ph','ca','sEv','sCl','sSa','sTp','bEv','bSa','bTp','bBl','bg','bd','bdc'].forEach(k=>base[k]=clone(S[k]));
+ const base=clone(DEF);[...FLK,...FACEK,...GEO,'spots','ds','pv','ph','ca','sEv','sCl','sSa','sTp','bEv','bSa','bTp','bBl','bg','bd','bdc'].forEach(k=>base[k]=clone(S[k]));
  const t=Object.assign(base,v);t.exposure=0;t.whites=0;t.blacks=0;t.bd=0;
  let tm=night?.27:portrait?.5:.46;const tm0=tm,tc=night?.12:portrait?.14:.17,ts=night?.17:portrait?.19:.21,flat=clone(DEF.curve);
  /* levels: set black and white points on the tone curve, then bring the midtones to target with exposure */
@@ -1343,6 +1366,47 @@ const MAKEUP=[['Natural glow',{teeth:25,eyeB:20,eyeDC:35,hlt:20,blush:15,blushH:
  ['Sun-kissed',{tan:35,blush:25,blushH:15,hlt:30}],['No makeup',FOFF]];
 $('mlooks').innerHTML=MAKEUP.map(([n],i)=>`<button data-m="${i}">${n}</button>`).join('');
 $('mlooks').onclick=e=>{const b=e.target.closest('button');if(!b)return;Object.assign(S,{...FOFF,...MAKEUP[+b.dataset.m][1]});commit();syncUI();req()};
+
+/* ---------- Flash & relight: a virtual light placed on the subject ---------- */
+const FLASH=[
+ ['On-camera flash',{S:70,dx:0,dy:-.15,r:2.2,A:50,T:6,B:35,rim:0,C:1}],
+ ['Soft bounce flash',{S:75,dx:0,dy:-1.5,r:4,A:42,T:10,B:15,rim:0,C:1}],
+ ['Ring light',{S:65,dx:0,dy:0,r:2.5,A:50,T:0,B:30,rim:0,C:1}],
+ ['Softbox left',{S:35,dx:-1.6,dy:-.6,r:2.4,A:60,T:5,B:30,rim:10,C:1}],
+ ['Softbox right',{S:35,dx:1.6,dy:-.6,r:2.4,A:60,T:5,B:30,rim:10,C:1}],
+ ['Beauty dish',{S:30,dx:0,dy:-1.2,r:1.8,A:55,T:4,B:35,rim:0,C:1}],
+ ['Rembrandt',{S:10,dx:-1.2,dy:-1,r:1.6,A:65,T:6,B:45,rim:0,C:1}],
+ ['Rim light',{S:20,dx:0,dy:-.5,r:3,A:15,T:0,B:25,rim:60,C:0}],
+ ['Golden fill',{S:40,dx:-1,dy:-.4,r:3,A:45,T:55,B:20,rim:15,C:1}],
+ ['Cool night flash',{S:70,dx:0,dy:-.2,r:2.4,A:55,T:-35,B:40,rim:0,C:1}],
+ ['Clean studio',{S:60,dx:0,dy:-.8,r:3.2,A:45,T:0,B:0,rim:20,C:1}],
+ ['Flash off',null]];
+$('flp').innerHTML=FLASH.map(([n],i)=>`<button data-f="${i}">${n}</button>`).join('');
+function subjectBox(){if(!maskU8)return null;let sx=0,sy=0,n=0,t=1024,b=0;
+ for(let y=0;y<1024;y+=4)for(let x=0;x<1024;x+=4){if(maskU8[y*1024+x]>128){sx+=x;sy+=y;n++;if(y<t)t=y;if(y>b)b=y}}
+ return n?{cx:sx/n/1024*SW,top:t/1024*SH,h:(b-t)/1024*SH}:null}
+async function applyFlash(i){if(busy||!SW)return;const p=FLASH[i][1];
+ if(!p){Object.assign(S,{flA:0,flRim:0,flB:0});commit();syncUI();req();return}
+ if(!hasMask)await runSeg(true);if(!faces)await runFaces(true);
+ let ax=SW/2,ay=SH*.4,sc=Math.min(SW,SH)*.25,what='the center';
+ if(faces){const P=faces[0].map(([u,v])=>[u*SW,v*SH]),G=geomOf(P);ax=(P[27][0]+P[8][0])/2;ay=(P[27][1]+P[8][1])/2;sc=G.fw;what='the face'}
+ else{const B=subjectBox();if(B){ax=B.cx;ay=B.top+B.h*.25;sc=B.h*.35;what='the subject'}}
+ /* auto strength: measure how dark the subject is and set the flash to expose it properly */
+ let A=p.A;{const k=256/Math.max(SW,SH),w=Math.max(8,Math.round(SW*k)),h=Math.max(8,Math.round(SH*k)),c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(cur(),0,0,w,h);const d=x.getImageData(0,0,w,h).data,L=[];
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const inS=maskU8?maskU8[Math.min(1023,(y/h*1024)|0)*1024+Math.min(1023,(xx/w*1024)|0)]>128:Math.hypot(xx/w-ax/SW,y/h-ay/SH)<.25;
+   if(inS){const i=(y*w+xx)*4;L.push((.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255)}}
+  if(L.length>20){L.sort((a,b)=>a-b);const med=Math.max(.01,L[L.length>>1]*Math.pow(2,S.exposure/2.2)),need=Math.pow(.42/med,2.2);
+   A=Math.round(clampN((need-1)/(5*(1-.25*p.S/100)),.12,1)*100*(p.A/50))}}
+ A=Math.round(clampN(A,8,100));
+ Object.assign(S,{flX:clampN((ax+p.dx*sc)/SW,0,1),flY:clampN((ay+p.dy*sc)/SH,0,1),flR:Math.round(clampN(p.r*sc/Math.max(SW,SH)*100,5,100)),
+  flA:A,flS:p.S,flT:p.T,flB:hasMask?p.B:0,flRim:hasMask?p.rim:0,flC:!!(p.C&&faces)});
+ commit();syncUI();req();
+ flash(`${FLASH[i][0]} aimed at ${what}`+(hasMask?'':' · select a subject for background falloff and rim light')+' · drag Flash strength to taste')}
+$('flp').onclick=e=>{const b=e.target.closest('button');if(b)applyFlash(+b.dataset.f)};
+let placeOn=false;
+$('flplace').onclick=()=>{placeOn=!placeOn;$('flplace').classList.toggle('on',placeOn);$('flplace').textContent=placeOn?'Click the photo…':'Place light';cv.style.cursor=placeOn?'crosshair':''};
+$('flcatch').onclick=()=>{S.flC=!S.flC;commit();syncUI();req()};
 
 /* ---------- night looks + night stacking ---------- */
 $('nlooks').innerHTML=PRE['Night'].map(([n],i)=>`<button data-n="${i}">${esc(n)}</button>`).join('');
