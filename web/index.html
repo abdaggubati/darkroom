@@ -637,7 +637,7 @@ async function openPhoto(i){if(busy||!gl||i<0||i>=photos.length)return false;if(
  faces=p.faces||null;buildFaceMasks();$('fsf').disabled=!faces;$('fnote').textContent=faces?`Found ${faces.length} face${faces.length>1?'s':''}.`:FNOTE;
  calcStats(orig);p.stats=stats;
  S=p.S?clone(p.S):clone(DEF);H=p.H||[];hix=p.H?p.hix:-1;if(!H.length){hix=-1;commit()}hb();
- spotKey='';vz=1;vx=vy=.5;$('hint').style.display='none';setBusy('');syncUI();rebake();thumbs();roll();req();return true}
+ spotKey='';vz=1;vx=vy=.5;$('hint').style.display='none';setBusy('');rebake();if(p.guard){p.guard=false;exposureGuard();commit()}syncUI();thumbs();roll();req();return true}
 async function addFiles(list){const fs=[...list].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif|tiff?)$/i.test(f.name));
  if(!fs.length||!gl||busy)return;const start=photos.length;fs.forEach(f=>photos.push({f,name:nmOf(f)}));roll();
  await openPhoto(start);
@@ -662,9 +662,9 @@ const LOOKX=[...GEO,'spots'];
 const lookOf=s=>{const c=clone(s);LOOKX.forEach(k=>delete c[k]);return c};
 function pushH(p){const j=JSON.stringify(p.S);if(!p.H||!p.H.length){p.H=[j];p.hix=0}else{p.H=p.H.slice(0,p.hix+1);p.H.push(j);p.hix=p.H.length-1}}
 $('cpy').onclick=()=>{clip=lookOf(S);roll();flash('Look copied — open another photo and press Paste look')};
-$('pst').onclick=()=>{if(!clip)return;Object.assign(S,clone(clip));commit();syncUI();req();roll();
+$('pst').onclick=()=>{if(!clip)return;Object.assign(S,clone(clip));exposureGuard();commit();syncUI();req();roll();
  if(!hasMask&&NEEDS.some(k=>S[k]&&S[k]!=='keep'))runSeg()};
-$('all').onclick=()=>{const l=lookOf(S);let n=0;photos.forEach((p,i)=>{if(i===pi||p.bad)return;p.S=Object.assign(clone(p.S||DEF),clone(l));pushH(p);p.view=null;n++});roll();
+$('all').onclick=()=>{const l=lookOf(S);let n=0;photos.forEach((p,i)=>{if(i===pi||p.bad)return;p.S=Object.assign(clone(p.S||DEF),clone(l));p.guard=true;pushH(p);p.view=null;n++});roll();
  flash(`Look applied to ${n} other photo${n===1?'':'s'}. Subject effects are worked out per photo when you open or export it.`)};
 /* Auto tune all: defined with Auto tune below */
 $('addp').onclick=()=>$('file').click();
@@ -921,7 +921,7 @@ function thumbs(){
 $('pc').onclick=e=>{const b=e.target.closest('button');if(!b)return;pcat=b.dataset.c;thumbs()};
 $('pl').onclick=e=>{const d=e.target.closest('[data-del]'),L=list();
  if(d){const p=L[+d.dataset.del];mine=mine.filter(m=>m.n!==p.n||JSON.stringify(m.s)!==JSON.stringify(p.s));keep();thumbs();return}
- const b=e.target.closest('.pr');if(!b)return;const p=L[+b.dataset.i];S=withP(p);commit();syncUI();req();
+ const b=e.target.closest('.pr');if(!b)return;const p=L[+b.dataset.i];S=withP(p);if(exposureGuard())flash(`${p.n} · highlights and shadows kept natural`);commit();syncUI();req();
  $('pl').querySelectorAll('.pr').forEach(x=>x.classList.toggle('on',x===b));
  if(!hasMask&&Object.keys(p.s).some(k=>NEEDS.includes(k)&&p.s[k]&&p.s[k]!=='keep'))$('segb').onclick()};
 $('ps').onclick=()=>{const s=clone(S);[...GEO,'spots'].forEach(k=>delete s[k]);mine.push({n:$('pn').value.trim()||'My look '+(mine.length+1),s});$('pn').value='';keep();pcat='My looks';thumbs()};
@@ -1136,7 +1136,7 @@ $('go').onclick=async()=>{const f=$('fmt').value,q=+$('q').value/100,L=$('sz').v
 const awbOf=st=>{if(!st||!st.g)return{};const R=st.r,G=st.g,B=st.b,c=v=>Math.round(Math.max(-40,Math.min(40,v)));
  return{temp:c((B-R)/(.32*(R+B))*100*.5),tint:c((1-(R+B)/2/G)/.22*100*.5)}};
 async function hdUp(){const mx=Math.max(SW,SH),sc=mx<=900?4:mx<=2600?2:0;if(sc&&SW*sc*SH*sc<=(IOS?16e6:36e6))await upscale(sc);return!cancel}
-const look=v=>{Object.assign(S,v);commit();syncUI();req();roll()};
+const look=v=>{Object.assign(S,v);exposureGuard();commit();syncUI();req();roll()};
 $('hd').onclick=async()=>{if(busy||!stats)return;if(!await hdUp())return;look({...autoValsOf(stats),...awbOf(stats),...ENH,nr:30,sharpen:60,texture:15})};
 $('phd').onclick=async()=>{if(busy||!stats)return;if(!await hdUp())return;
  look({...autoValsOf(stats),...awbOf(stats),nr:25,sharpen:40,skin:40,skinB:10,texture:-5,clarity:5,vibrance:12,sCl:15,bBl:30});if(!hasMask)await runSeg()};
@@ -1201,9 +1201,19 @@ function analyze(){const src=cur(),k=Math.min(1,384/Math.max(SW,SH)),w=Math.max(
   noise:med(lap),cnoise:med(cl),edge:ec?edge/ec:0}}
 function measure(v){const w=320,h=Math.max(8,Math.round(320*geo(v).oh/geo(v).ow));draw(v,w,h,[.5,.5,1],false);
  const px=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);const L=new Float32Array(w*h);let ch=0;
- for(let i=0,j=0;i<px.length;i+=4,j++){const r=px[i],g=px[i+1],b=px[i+2];L[j]=(.2126*r+.7152*g+.0722*b)/255;ch+=(Math.max(r,g,b)-Math.min(r,g,b))/255}
+ let hiN=0,loN=0;for(let i=0,j=0;i<px.length;i+=4,j++){const r=px[i],g=px[i+1],b=px[i+2],mx=Math.max(r,g,b);L[j]=(.2126*r+.7152*g+.0722*b)/255;ch+=(mx-Math.min(r,g,b))/255;if(mx>236)hiN++;if(mx<6)loN++}
  let mu=0;for(const x of L)mu+=x;mu/=L.length;let va=0;for(const x of L)va+=(x-mu)**2;
- L.sort();const q=p=>L[Math.min(L.length-1,Math.floor(p*L.length))];return{p005:q(.005),p50:q(.5),p995:q(.995),chroma:ch/(w*h),std:Math.sqrt(va/L.length)}}
+ L.sort();const q=p=>L[Math.min(L.length-1,Math.floor(p*L.length))];return{p005:q(.005),p50:q(.5),p995:q(.995),chroma:ch/(w*h),std:Math.sqrt(va/L.length),hi:hiN/(w*h),lo:loN/(w*h)}}
+/* exposure guard: after any look is applied, check the result and pull back highlights (and lift crushed shadows)
+   so it is never brighter-clipped or darker-crushed than the photo itself, keeping the look's character */
+function exposureGuard(){if(!SW||!gl)return false;
+ const base=clone(DEF);[...GEO,'spots'].forEach(k=>base[k]=clone(S[k]));const b0=measure(base),t=clone(S);let ch=false;
+ const hiMax=Math.max(.008,b0.hi*1.15+.004),loMax=Math.max(.06,b0.lo*1.3+.01),white=hasMask&&S.bg==='white';
+ for(let it=0;it<6;it++){const m=measure(t),hot=!white&&(m.hi>hiMax||(m.p995>.955&&b0.p995<.955)),crush=m.lo>loMax;if(!hot&&!crush)break;ch=true;
+  if(hot){t.highlights=clampN(t.highlights-15,-100,100);if(it>0)t.whites=clampN(t.whites-12,-60,100);if(m.p50>.58||it>2)t.exposure=Math.round(clampN(t.exposure-.15,-3,3)*100)/100}
+  if(crush){t.shadows=clampN(t.shadows+10,-100,70);if(it>0)t.blacks=clampN(t.blacks+8,-100,40)}}
+ if(ch)Object.assign(S,{highlights:t.highlights,whites:t.whites,exposure:t.exposure,shadows:t.shadows,blacks:t.blacks});
+ req();return ch}
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
 let lastTune='';
 function tuneVals(){if(!SW)return{};const A=analyze(),R=Math.round;
@@ -1369,7 +1379,7 @@ const MAKEUP=[['Natural glow',{teeth:25,eyeB:20,eyeDC:35,hlt:20,blush:15,blushH:
  ['Sculpted',{ctr:50,hlt:40,fSlim:20,fNose:15,brow:30}],['Bright smile',{teeth:60,lipA:20,lipH:350}],['Wide awake',{eyeB:40,eyeW:40,eyeDC:60,fEyes:15}],
  ['Sun-kissed',{tan:35,blush:25,blushH:15,hlt:30}],['No makeup',FOFF]];
 $('mlooks').innerHTML=MAKEUP.map(([n],i)=>`<button data-m="${i}">${n}</button>`).join('');
-$('mlooks').onclick=e=>{const b=e.target.closest('button');if(!b)return;Object.assign(S,{...FOFF,...MAKEUP[+b.dataset.m][1]});commit();syncUI();req()};
+$('mlooks').onclick=e=>{const b=e.target.closest('button');if(!b)return;Object.assign(S,{...FOFF,...MAKEUP[+b.dataset.m][1]});exposureGuard();commit();syncUI();req()};
 
 /* ---------- Flash & relight: a virtual light placed on the subject ---------- */
 const FLASH=[
@@ -1406,7 +1416,7 @@ async function applyFlash(i){if(busy||!SW)return;const p=FLASH[i][1];
  A=Math.round(clampN(A,3,100));
  Object.assign(S,{flX:clampN((ax+p.dx*sc)/SW,0,1),flY:clampN((ay+p.dy*sc)/SH,0,1),flR:Math.round(clampN(p.r*sc/Math.max(SW,SH)*100,5,100)),
   flA:A,flS:p.S,flT:p.T,flB:hasMask?p.B:0,flRim:hasMask?p.rim:0,flC:!!(p.C&&faces)});
- commit();syncUI();req();
+ exposureGuard();commit();syncUI();req();
  flash(`${FLASH[i][0]} aimed at ${what}`+(hasMask?'':' · select a subject for background falloff and rim light')+' · drag Flash strength to taste')}
 $('flp').onclick=e=>{const b=e.target.closest('button');if(b)applyFlash(+b.dataset.f)};
 let placeOn=false;
@@ -1415,7 +1425,7 @@ $('flcatch').onclick=()=>{S.flC=!S.flC;commit();syncUI();req()};
 
 /* ---------- night looks + night stacking ---------- */
 $('nlooks').innerHTML=PRE['Night'].map(([n],i)=>`<button data-n="${i}">${esc(n)}</button>`).join('');
-$('nlooks').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;const p={n:'',s:PRE['Night'][+b.dataset.n][1]};S=withP(p);commit();syncUI();req();roll();
+$('nlooks').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;const p={n:'',s:PRE['Night'][+b.dataset.n][1]};S=withP(p);exposureGuard();commit();syncUI();req();roll();
  if(!hasMask&&Object.keys(p.s).some(k=>NEEDS.includes(k)&&p.s[k]&&p.s[k]!=='keep'))runSeg()};
 function lumOf(bm,w,h,dx=0,dy=0,sx=0,sy=0,sw,sh,k=1){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
  if(sw)x.drawImage(bm,sx,sy,sw,sh,0,0,w,h);else x.drawImage(bm,0,0,w,h);const d=x.getImageData(0,0,w,h).data,L=new Float32Array(w*h);
