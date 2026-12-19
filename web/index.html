@@ -29,6 +29,7 @@ button.on{border-color:var(--ac);color:var(--ac)}
   <span class="brand">Darkroom</span>
   <button id="open" class="pri">Open photos</button>
   <input type="file" id="file" accept="image/*" multiple hidden>
+  <button id="orgb">Organize by people</button>
   <span class="sp"></span>
   <button id="undo" disabled>Undo</button>
   <button id="redo" disabled>Redo</button>
@@ -239,6 +240,42 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
  #top .brand{width:100%}
 }
 </style>
+<style>
+#org{position:fixed;inset:0;background:#000c;display:none;place-items:center;z-index:9;padding:16px}
+#org.open{display:grid}
+#org .box{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:18px;width:min(1040px,100%);max-height:100%;overflow:auto}
+#org .ohd{display:flex;align-items:center;gap:10px;margin-bottom:6px}#org h2{margin:0;font-size:20px;margin-right:auto}
+#org progress{width:100%;accent-color:var(--ac);margin:6px 0}
+#org .ck,#org .orow label{display:flex;gap:8px;align-items:center;color:#cfd1d6;margin:8px 0}
+#org .orow{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+#org select{background:#15161a;border:1px solid var(--ln);border-radius:8px;height:36px;font-size:16px}
+#ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:12px 0}
+.oc{background:#15161a;border:1px solid var(--ln);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.oc.sm{opacity:.6}.oc img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#222}
+.oc input:not([type]){background:#1f2023;border:1px solid var(--ln);border-radius:6px;height:36px;padding:0 8px;font-size:16px;width:100%}
+.oc span{font-size:13px;color:var(--mu)}.oc .ob{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;font-size:13px}
+.oc .ob label{display:flex;gap:4px;align-items:center}.oc .ob button{min-height:30px;font-size:12px;padding:0 8px}
+</style>
+<div id="org" role="dialog" aria-modal="true" aria-labelledby="oh">
+  <div class="box">
+    <div class="ohd"><h2 id="oh">Organize photos by people</h2><button id="ostop" hidden>Stop scan</button><button id="ocx">Close</button></div>
+    <div id="ostep1">
+      <p class="note">Choose a folder. Darkroom finds every face, recognizes the same person across photos, and copies each photo into a folder per person, inside a new “Darkroom People” folder. Photos with several people go into each of their folders. Your originals are not moved or changed, and nothing leaves this device.</p>
+      <label class="ck"><input type="checkbox" id="orgsub" checked> Include subfolders</label>
+      <div class="btns"><button id="orgpick" class="pri">Choose folder…</button></div>
+      <input type="file" id="orgin" webkitdirectory multiple hidden>
+    </div>
+    <p class="note" id="ostat"></p><progress id="oprog" max="1" value="0" hidden></progress>
+    <div id="ores" hidden>
+      <div class="orow"><label>Match <input type="range" id="othr" min="40" max="60" value="50" aria-label="Match strictness"></label><span class="note" id="othrv">Balanced</span>
+        <label>People in fewer than <select id="omin"><option>1</option><option selected>2</option><option>3</option><option>5</option></select> photos go to “Others”</label>
+        <label><input type="checkbox" id="onone" checked> “No faces” folder</label></div>
+      <div id="ogrid"></div>
+      <div id="oact"><p class="note">Give the same name to two cards to merge them into one folder. Untick Include to leave someone out.</p>
+        <div class="btns"><button id="owrite" class="pri">Copy into folders</button><button id="ozip">Download as .zip</button><button id="oscan2">Scan another folder</button></div></div>
+    </div>
+  </div>
+</div>
 <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dh">
   <div class="box">
     <h2 id="dh">Export</h2>
@@ -1470,6 +1507,97 @@ async function nightStack(mode){if(busy)return;const list=photos.filter(p=>!p.ba
   flash(`${nm} made from ${ok.length} shots${ok.length<use.length?` (${use.length-ok.length} skipped: different size)`:''}.`)
  }catch(e){setBusy('');if(e!=='cancel')flash('Night stack could not finish: '+(e&&e.message||e))}}
 $('stk').onclick=()=>nightStack('avg');$('stt').onclick=()=>nightStack('max');
+
+/* ---------- Folder organizer: find every person in a folder and sort photos into a folder per person ---------- */
+const ORG={files:[],faces:[],noFace:[],bad:[],dir:null,C:[],names:new Map()};let recNet=false;
+const IMGX=/\.(jpe?g|png|webp|gif|bmp|avif)$/i,inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+async function ensureFaceNets(){if(!window.faceapi)await loadScript(AI('face-api.js'));
+ if(!fnets){await faceapi.tf.setBackend('webgl').catch(()=>{});await faceapi.tf.ready();await loadFaceNet(faceapi.nets.ssdMobilenetv1,'ssd');await loadFaceNet(faceapi.nets.faceLandmark68Net,'lm');fnets=true}
+ if(!recNet){await loadFaceNet(faceapi.nets.faceRecognitionNet,'rec');recNet=true}}
+async function listDir(dir,sub,base=''){const out=[];
+ for await(const[n,h] of dir.entries()){if(h.kind==='file'&&IMGX.test(n))out.push({name:n,path:base+n,get:()=>h.getFile()});
+  else if(h.kind==='directory'&&sub&&n!=='Darkroom People')out.push(...await listDir(h,sub,base+n+'/'))}return out}
+const ost=t=>$('ostat').textContent=t,oprog=v=>{$('oprog').hidden=v==null;if(v!=null)$('oprog').value=v};
+function oOpen(){$('org').classList.add('open')}
+$('orgb').onclick=oOpen;$('ocx').onclick=()=>{ORG.cancel=true;$('org').classList.remove('open')};
+$('orgpick').onclick=async()=>{ORG.dir=null;
+ if(window.showDirectoryPicker&&!inFrame){try{const d=await showDirectoryPicker({mode:'readwrite',id:'darkroom-organize'});ORG.dir=d;ost('Listing photos…');startScan(await listDir(d,$('orgsub').checked));return}
+  catch(e){if(e&&e.name==='AbortError')return}}
+ $('orgin').click()};
+$('orgin').onchange=e=>{const fs=[...e.target.files].filter(f=>IMGX.test(f.name));e.target.value='';startScan(fs.map(f=>({name:f.name,path:f.webkitRelativePath||f.name,get:async()=>f})))};
+const fdist=(a,b)=>{let s=0;for(let i=0;i<128;i++){const d=a[i]-b[i];s+=d*d}return Math.sqrt(s)};
+async function startScan(list){if(busy)return;$('ores').hidden=true;
+ if(!list.length){ost('No JPEG, PNG or WebP photos in that folder.');return}
+ Object.assign(ORG,{files:list,faces:[],noFace:[],bad:[],cancel:false,names:new Map()});$('ostep1').hidden=true;$('ostop').hidden=false;
+ try{ost('Loading face models (about 15 MB, first time only)…');oprog(null);await ensureFaceNets()}catch(e){ost('Face models could not load: '+(e&&e.message||e));$('ostep1').hidden=false;$('ostop').hidden=true;return}
+ const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),t0=performance.now();
+ for(let i=0;i<list.length&&!ORG.cancel;i++){
+  try{const f=await list[i].get(),bm=await createImageBitmap(f,{imageOrientation:'from-image'}),k=Math.min(1,1280/Math.max(bm.width,bm.height));
+   c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);x.drawImage(bm,0,0,c.width,c.height);if(bm.close)bm.close();
+   let det=await faceapi.detectAllFaces(c,new faceapi.SsdMobilenetv1Options({minConfidence:.5,maxResults:30})).withFaceLandmarks().withFaceDescriptors();let n=0;
+   /* close-up where the face fills the frame: retry with a border around the photo */
+   if(!det.length){const pc=document.createElement('canvas'),pw=Math.round(c.width*1.8),ph2=Math.round(c.height*1.8);pc.width=pw;pc.height=ph2;const px=pc.getContext('2d');px.fillStyle='#808080';px.fillRect(0,0,pw,ph2);
+    px.drawImage(c,Math.round((pw-c.width)/2),Math.round((ph2-c.height)/2));c.width=pw;c.height=ph2;x.drawImage(pc,0,0);
+    det=await faceapi.detectAllFaces(c,new faceapi.SsdMobilenetv1Options({minConfidence:.5,maxResults:30})).withFaceLandmarks().withFaceDescriptors()}
+   for(const d of det){const b=d.detection.box;if(Math.min(b.width,b.height)<36)continue;
+    const m=b.width*.3,s=document.createElement('canvas');s.width=s.height=112;s.getContext('2d').drawImage(c,b.x-m,b.y-m,b.width+2*m,b.height+2*m,0,0,112,112);
+    ORG.faces.push({fi:i,desc:d.descriptor,q:d.detection.score*b.width,thumb:s.toDataURL('image/jpeg',.82)});n++}
+   if(!n)ORG.noFace.push(i)}catch(e){ORG.bad.push(i)}
+  const el=(performance.now()-t0)/1000,left=Math.round(el/(i+1)*(list.length-i-1));
+  ost(`Scanning ${i+1} of ${list.length} photos · ${ORG.faces.length} faces found`+(i>2?` · about ${left>90?Math.round(left/60)+' min':left+' s'} left`:''));oprog((i+1)/list.length);
+  if(i%25===24){cluster();renderOrg(true)}
+  await tick()}
+ oprog();$('ostop').hidden=true;cluster();renderOrg();
+ ost(`${ORG.cancel?'Stopped early — ':''}Scanned ${list.length} photos: found ${ORG.C.length} ${ORG.C.length===1?'person':'different people'} in ${ORG.faces.length} faces`+
+  (ORG.noFace.length?` · ${ORG.noFace.length} photo${ORG.noFace.length===1?'':'s'} with no face`:'')+(ORG.bad.length?` · ${ORG.bad.length} files couldn’t be read (RAW and HEIC files need converting to JPEG)`:'')+'. Name each person, then copy.')}
+/* group faces: the same person's face fingerprints sit close together */
+function cluster(){const th=+$('othr').value/100,F=[...ORG.faces].sort((a,b)=>b.q-a.q),C=[];
+ for(const f of F){let bj=-1,bd=1e9;for(let j=0;j<C.length;j++){const d=fdist(f.desc,C[j].mean);if(d<bd){bd=d;bj=j}}
+  if(bj>=0&&bd<th){const c=C[bj];c.m.push(f);for(let i=0;i<128;i++){c.sum[i]+=f.desc[i];c.mean[i]=c.sum[i]/c.m.length}}
+  else C.push({m:[f],sum:Float32Array.from(f.desc),mean:Float32Array.from(f.desc)})}
+ for(let again=true;again;){again=false;
+  for(let i=0;i<C.length&&!again;i++)for(let j=i+1;j<C.length;j++)if(fdist(C[i].mean,C[j].mean)<th*.92){const a=C[i],b=C.splice(j,1)[0];a.m.push(...b.m);
+   for(let k=0;k<128;k++){a.sum[k]+=b.sum[k];a.mean[k]=a.sum[k]/a.m.length}again=true;break}}
+ C.forEach(c=>{c.files=[...new Set(c.m.map(f=>f.fi))];c.rep=c.m[0];c.name=c.m.map(f=>ORG.names.get(f)).find(Boolean)||'';c.on=true});
+ C.sort((a,b)=>b.files.length-a.files.length);ORG.C=C}
+function renderOrg(live){const min=+$('omin').value;$('ores').hidden=false;$('oact').hidden=!!live;let n=0;
+ $('ogrid').innerHTML=ORG.C.map((c,i)=>{const small=c.files.length<min;if(!small)n++;const nm=c.name||(small?'Others':`Person ${n}`);
+  return`<div class="oc${small?' sm':''}"><img alt="" data-i="${i}"><input data-i="${i}" value="${esc(nm)}" aria-label="Folder name"${small?' disabled':''}>
+  <span>${c.files.length} photo${c.files.length===1?'':'s'}${small?' · goes to Others':''}</span>
+  <div class="ob"><label><input type="checkbox" data-c="${i}"${c.on?' checked':''}> Include</label><button data-o="${i}">Open in editor</button></div></div>`}).join('');
+ $('ogrid').querySelectorAll('img').forEach(im=>im.src=ORG.C[+im.dataset.i].rep.thumb)}
+$('othr').oninput=e=>{const v=+e.target.value;$('othrv').textContent=v<46?'Strict: may split one person into two':v>54?'Loose: may join similar-looking people':'Balanced';cluster();renderOrg()};
+$('omin').onchange=()=>renderOrg();
+$('ogrid').oninput=e=>{const i=e.target.dataset.i;if(i==null||e.target.tagName!=='INPUT')return;const c=ORG.C[+i];c.name=e.target.value.trim();c.m.forEach(f=>ORG.names.set(f,c.name))};
+$('ogrid').onchange=e=>{const i=e.target.dataset.c;if(i!=null)ORG.C[+i].on=e.target.checked};
+$('ogrid').onclick=async e=>{const b=e.target.closest('[data-o]');if(!b)return;const c=ORG.C[+b.dataset.o],fs=[];for(const fi of c.files.slice(0,40))fs.push(await ORG.files[fi].get());
+ $('org').classList.remove('open');await addFiles(fs);if(c.files.length>40)flash('Opened the first 40 photos of this person')};
+const safeName=s=>s.replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60)||'Person';
+function plan(){const min=+$('omin').value,P=new Map();let n=0;const add=(k,fi)=>{if(!P.has(k))P.set(k,new Set());P.get(k).add(fi)};
+ for(const c of ORG.C){const small=c.files.length<min;if(!small)n++;if(!c.on)continue;const k=small?'Others':safeName(c.name||`Person ${n}`);c.files.forEach(fi=>add(k,fi))}
+ if($('onone').checked)ORG.noFace.forEach(fi=>add('No faces',fi));return P}
+$('owrite').onclick=async()=>{const P=plan();if(!P.size)return;
+ if(!ORG.dir){ost('Writing into folders needs a folder chosen in Chrome or Edge, or the Darkroom desktop app. Use “Download as .zip” here instead.');return}
+ const tot=[...P.values()].reduce((s,v)=>s+v.size,0);let done=0,skipped=0;$('owrite').disabled=true;
+ try{const root=await ORG.dir.getDirectoryHandle('Darkroom People',{create:true});
+  for(const[k,set] of P){const dh=await root.getDirectoryHandle(k,{create:true});
+   for(const fi of set){const it=ORG.files[fi],f=await it.get();let nm=it.name,j=1;
+    for(;;){try{const ex=await(await dh.getFileHandle(nm)).getFile();if(ex.size===f.size){skipped++;nm=null;break}nm=it.name.replace(/(\.\w+)$/,` (${++j})$1`)}catch(e){break}}
+    if(nm){const fh=await dh.getFileHandle(nm,{create:true}),w=await fh.createWritable();await w.write(f);await w.close()}
+    done++;ost(`Copying ${done} of ${tot}…`);oprog(done/tot)}}
+  oprog();ost(`Done: copied photos into ${P.size} folders inside “Darkroom People” in the folder you chose`+(skipped?` (${skipped} were already there)`:'')+'. Your original photos were not moved or changed.')}
+ catch(e){oprog();ost('Could not write into that folder: '+(e&&e.message||e)+'. Try “Download as .zip” instead.')}
+ $('owrite').disabled=false};
+$('ozip').onclick=async()=>{const P=plan();if(!P.size)return;const tot=[...P.values()].reduce((s,v)=>s+v.size,0),ents=[];let done=0;$('ozip').disabled=true;
+ try{for(const[k,set] of P){const used=new Set();for(const fi of set){const it=ORG.files[fi],f=await it.get();let nm=it.name,j=1;while(used.has(nm))nm=it.name.replace(/(\.\w+)$/,` (${++j})$1`);used.add(nm);
+   const u=new Uint8Array(await f.arrayBuffer());ents.push({name:`${k}/${nm}`,blob:f,size:u.length,crc:crc32(u)});done++;ost(`Packing ${done} of ${tot}…`);oprog(done/tot);await tick()}}
+  oprog();const z=makeZip(ents),fn='darkroom-people.zip';
+  if(dl){try{await dl.save({filename:fn,data:z});ost(`Saved ${fn}: ${P.size} folders, ${(z.size/1048576).toFixed(0)} MB.`)}catch(e){ost(e&&e.code==='declined'?'Save cancelled.':'Saving isn’t available here.')}}
+  else if(!window.claude){const a=document.createElement('a'),u=URL.createObjectURL(z);a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);ost(`Saved ${fn}: ${P.size} folders.`)}
+  else ost('Saving isn’t available in this view.')}catch(e){oprog();ost('Could not make the zip: '+(e&&e.message||e))}
+ $('ozip').disabled=false};
+$('ostop').onclick=()=>{ORG.cancel=true};
+$('oscan2').onclick=()=>{$('ostep1').hidden=false;$('ores').hidden=true;ost('')};
 
 /* ---------- start ---------- */
 syncUI();
