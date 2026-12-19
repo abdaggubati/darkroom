@@ -4,6 +4,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Darkroom photo editor</title>
 <meta name="claude:search" content="A browser photo editor with pro-style controls: exposure, contrast, highlights, shadows, white balance, tone curve, HSL color mixer, color grading, clarity, dehaze, sharpening, noise reduction, vignette and grain. Portrait retouching with skin smoothing and a spot-heal blemish remover, one-click Enhance, AI upscaling 2x and 4x, and AI subject selection to edit subject and background separately, blur or replace the background. Open a photo, apply presets, compare before and after, crop, and export JPEG, PNG or WebP. A dark, neutral-gray workspace in the style of Lightroom.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#161719">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Darkroom">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -17,6 +24,8 @@ button:hover{background:#34373c}button:disabled{opacity:.4;cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 button.pri{background:var(--ac);border-color:var(--ac);color:#04172b;font-weight:600}
 button.on{border-color:var(--ac);color:var(--ac)}
+@media (pointer:coarse){input[type=range]{height:38px}input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px}input[type=range]::-moz-range-thumb{width:24px;height:24px}button{min-height:40px}}
+button,#gl{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head>
 <body>
@@ -235,9 +244,9 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
 @media(max-width:860px){
  body{height:auto;overflow:auto}
  #app{display:block}
- #stage{height:58vh}
+ #stage{flex:none;height:60vh;height:60svh}
  #panel{border-left:0;border-top:1px solid var(--ln)}
- #top .brand{width:100%}
+ #top{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}#top>*{flex:none}#top .sp{display:none}
 }
 </style>
 <style>
@@ -262,7 +271,8 @@ fieldset{border:0;margin:0;padding:0}fieldset:disabled{opacity:.45}
     <div id="ostep1">
       <p class="note">Choose a folder. Darkroom finds every face, recognizes the same person across photos, and copies each photo into a folder per person, inside a new “Darkroom People” folder. Photos with several people go into each of their folders. Your originals are not moved or changed, and nothing leaves this device.</p>
       <label class="ck"><input type="checkbox" id="orgsub" checked> Include subfolders</label>
-      <div class="btns"><button id="orgpick" class="pri">Choose folder…</button></div>
+      <div class="btns"><button id="orgpick" class="pri">Choose folder…</button><button id="orgphotos">Choose photos…</button></div>
+      <input type="file" id="orgin2" accept="image/*" multiple hidden>
       <input type="file" id="orgin" webkitdirectory multiple hidden>
     </div>
     <p class="note" id="ostat"></p><progress id="oprog" max="1" value="0" hidden></progress>
@@ -1006,11 +1016,17 @@ const brR=()=>+$('brush-s').value/100*Math.min(SW,SH);
 function brushShow(e){const b=$('brush');if(!healOn||!SW){b.style.display='none';return}
  const r=cv.getBoundingClientRect(),g=geo(S),d=2*brR()*r.width*vz/g.ow;
  b.style.display='block';b.style.width=b.style.height=d+'px';b.style.left=e.clientX+'px';b.style.top=e.clientY+'px'}
-cv.addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY,vx,vy,m:false};cv.setPointerCapture(e.pointerId)});
+/* two-finger pinch zoom (phones and tablets) */
+const PT=new Map();let pinch=null,pinchEnd=0;
+stage.addEventListener('pointerdown',e=>{PT.set(e.pointerId,[e.clientX,e.clientY]);if(PT.size===2){const[a,b]=[...PT.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,z:curPct()};pd=null}},true);
+stage.addEventListener('pointermove',e=>{if(!PT.has(e.pointerId))return;PT.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pinch&&PT.size===2){const[a,b]=[...PT.values()],r=cv.getBoundingClientRect();setZoom(pinch.z*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d,((a[0]+b[0])/2-r.left)/r.width,((a[1]+b[1])/2-r.top)/r.height)}},true);
+['pointerup','pointercancel'].forEach(t=>stage.addEventListener(t,e=>{PT.delete(e.pointerId);if(pinch&&PT.size<2){pinch=null;pinchEnd=performance.now()}},true));
+cv.addEventListener('pointerdown',e=>{if(PT.size>1){pd=null;return}pd={x:e.clientX,y:e.clientY,vx,vy,m:false};cv.setPointerCapture(e.pointerId)});
 cv.addEventListener('pointermove',e=>{brushShow(e);if(!pd)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;if(Math.hypot(dx,dy)>4)pd.m=true;
  if(pd.m&&vz>1){const r=cv.getBoundingClientRect();vx=pd.vx-dx/r.width/vz;vy=pd.vy-dy/r.height/vz;cz();req()}});
 cv.addEventListener('pointerleave',()=>$('brush').style.display='none');
-cv.addEventListener('pointerup',e=>{if(pd&&!pd.m){
+cv.addEventListener('pointerup',e=>{if(performance.now()-pinchEnd<400){pd=null;return}if(pd&&!pd.m){
  if(placeOn){const[x,y]=toSrc(e.clientX,e.clientY);S.flX=clampN(x/SW,0,1);S.flY=clampN(y/SH,0,1);if(!S.flA)S.flA=50;commit();syncUI();req();$('flplace').onclick()}
  else if(healOn)addSpot(e);else{const r=cv.getBoundingClientRect();zoomAt(vx+((e.clientX-r.left)/r.width-.5)/vz,vy+((e.clientY-r.top)/r.height-.5)/vz)}}pd=null});
 function addSpot(e){const[x,y]=toSrc(e.clientX,e.clientY);if(healAt(x,y,Math.max(2,brR()),true)){commit();syncUI();req()}}
@@ -1130,6 +1146,10 @@ async function renderBlob(f,q,Lsel){const g=geo(S),L=+Lsel||Math.max(g.ow,g.oh),
  const blob=await new Promise(r=>cv.toBlob(r,'image/'+f,q));showMask=sm0;req();return{blob,w,h}}
 async function save(fn,blob,ok){
  /* standalone (website or desktop app): a normal browser download */
+ if(!dl&&!window.claude&&/^image\//.test(blob.type)&&matchMedia('(pointer:coarse)').matches&&navigator.canShare){const f=new File([blob],fn,{type:blob.type});
+  if(navigator.canShare({files:[f]})){$('res').innerHTML='';const b=document.createElement('button');b.className='pri';b.textContent='Save to Photos / Share';
+   b.onclick=async()=>{try{await navigator.share({files:[f]});$('res').textContent=`Shared ${fn}. ${ok}`}catch(e){if(e&&e.name!=='AbortError')$('res').textContent='Sharing failed — try again.'}};
+   $('res').append(`Ready: ${ok} `,b);return}}
  if(!dl&&!window.claude){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);$('res').textContent=`Saved ${fn}. ${ok}`;return}
  const show=()=>{const u=URL.createObjectURL(blob);$('res').innerHTML=`${ok} Right-click or long-press the image and choose Save image.<img alt="Exported photo">`;$('res').querySelector('img').src=u};
  if(dl){try{await dl.save({filename:fn,data:blob});$('res').textContent=`Saved ${fn}. ${ok}`}
@@ -1524,6 +1544,8 @@ $('orgpick').onclick=async()=>{ORG.dir=null;
  if(window.showDirectoryPicker&&!inFrame){try{const d=await showDirectoryPicker({mode:'readwrite',id:'darkroom-organize'});ORG.dir=d;ost('Listing photos…');startScan(await listDir(d,$('orgsub').checked));return}
   catch(e){if(e&&e.name==='AbortError')return}}
  $('orgin').click()};
+$('orgphotos').onclick=()=>$('orgin2').click();
+$('orgin2').onchange=e=>{const fs=[...e.target.files].filter(f=>IMGX.test(f.name)||/^image\/(jpeg|png|webp)/.test(f.type));e.target.value='';startScan(fs.map(f=>({name:f.name,path:f.name,get:async()=>f})))};
 $('orgin').onchange=e=>{const fs=[...e.target.files].filter(f=>IMGX.test(f.name));e.target.value='';startScan(fs.map(f=>({name:f.name,path:f.webkitRelativePath||f.name,get:async()=>f})))};
 const fdist=(a,b)=>{let s=0;for(let i=0;i<128;i++){const d=a[i]-b[i];s+=d*d}return Math.sqrt(s)};
 async function startScan(list){if(busy)return;$('ores').hidden=true;
@@ -1598,6 +1620,9 @@ $('ozip').onclick=async()=>{const P=plan();if(!P.size)return;const tot=[...P.val
  $('ozip').disabled=false};
 $('ostop').onclick=()=>{ORG.cancel=true};
 $('oscan2').onclick=()=>{$('ostep1').hidden=false;$('ores').hidden=true;ost('')};
+
+/* ---------- installable app: offline support on the website ---------- */
+if('serviceWorker'in navigator&&location.protocol==='https:'&&!inFrame)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* ---------- start ---------- */
 syncUI();
